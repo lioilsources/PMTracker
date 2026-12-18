@@ -19,6 +19,9 @@ app/lib/**/*.g.dart
 .supabase/
 supabase/.temp/
 
+# Runtime data (generated account passwords, logs)
+run/
+
 # Env
 .env
 .env.local

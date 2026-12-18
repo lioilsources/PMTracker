@@ -1,0 +1,4 @@
+code;name;manager_email;address;lat;lon;geofence_radius_m;estimated_hours;description
+KARLIN;Rekonstrukce bytu Karlín;karel.partak@firma.test;Karlínské náměstí, Praha 8;50.0929;14.4476;150;320;Koupelna, kuchyň a podlahy
+PLZEN;Oprava fasády Plzeň;karel.partak@firma.test;náměstí Republiky, Plzeň;49.7475;13.3776;200;180;
+SKLAD;Sklad a dílna;karel.partak@firma.test;Vyplň adresu skladu;50.1030;14.4500;250;;Nakládka materiálu a příprava
