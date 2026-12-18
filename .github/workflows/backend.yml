@@ -61,6 +61,19 @@ jobs:
             echo "::error::pilot_backend.sql reports CHYBA"; exit 1
           fi
 
+      - name: Hours per person and day come out as CSV (supabase/checks/pilot_days.sql)
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          # A finished shift of 2.5 hours, so there is something to add up.
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "
+            INSERT INTO time_entries (company_id, job_id, member_id, started_at, stopped_at, within_geofence)
+            SELECT j.company_id, a.job_id, a.member_id, NOW() - INTERVAL '150 minutes', NOW(), TRUE
+              FROM job_assignments a JOIN jobs j ON j.id = a.job_id
+             ORDER BY a.assigned_at, a.id LIMIT 1"
+          supabase db query --local -o csv -f supabase/checks/pilot_days.sql | tee "$RUNNER_TEMP/days.csv"
+          grep -q '^clen,den,tyden,hodiny,zaznamu,mimo_misto,ukonceno_automaticky,bezi' "$RUNNER_TEMP/days.csv"
+          grep -q ',2.50,' "$RUNNER_TEMP/days.csv"
+
       - name: Test accounts and seed.sql still work together
         run: |
           node --env-file=.env scripts/create-test-users.mjs
@@ -83,10 +96,11 @@ jobs:
                   || (SELECT count(*) FROM job_assignments) || ' assignments, '
                   || (SELECT count(*) FROM time_entries) || ' entries, '
                   || (SELECT COALESCE(sum(duration_seconds), 0) FROM time_entries) || ' s, passwords '
-                  || (SELECT md5(string_agg(id::text || encrypted_password, ',' ORDER BY id)) FROM auth.users)"
+                  || COALESCE((SELECT md5(string_agg(id::text || encrypted_password, ',' ORDER BY id)) FROM auth.users), 'none')"
           }
           before=$(state); echo "before:  $before"
-          supabase db dump --local --data-only --use-copy -f "$RUNNER_TEMP/data.sql"
+          supabase db dump --local --data-only --use-copy --schema public,auth -f "$RUNNER_TEMP/data.sql"
+          grep -E '^COPY ' "$RUNNER_TEMP/data.sql" | cut -d'(' -f1
           supabase db reset --local --no-seed
           echo "emptied: $(state)"
           test "$(psql "$DB_URL" -At -c 'SELECT count(*) FROM profiles')" = 0

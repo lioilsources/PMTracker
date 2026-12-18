@@ -182,7 +182,8 @@ build vydaný až po přepsání secrets, jinak se pilotním účtem nepřihlás
 
 ```bash
 mkdir -p run/backup
-supabase db dump --linked --data-only --use-copy -f run/backup/data-$(date +%F).sql
+supabase db dump --linked --data-only --use-copy --schema public,auth \
+     -f run/backup/data-$(date +%F).sql
 ```
 
 Soubor obsahuje účty (včetně otisků hesel), profily, zakázky a záznamy času.
