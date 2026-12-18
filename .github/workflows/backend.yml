@@ -49,7 +49,7 @@ jobs:
       - name: Company setup from CSV (scripts/setup-company.mjs)
         env:
           REQUIRE_LOCAL_SUPABASE: '1'
-        run: node --env-file=.env --test scripts/
+        run: node --env-file=.env --test scripts/setup-company.test.mjs
 
       - name: Test accounts and seed.sql still work together
         run: |

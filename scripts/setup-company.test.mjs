@@ -1,6 +1,6 @@
 // Tests for setup-company.mjs.
-//   node --test scripts/                    unit tests only
-//   node --env-file=.env --test scripts/    plus the run against a LOCAL Supabase
+//   node --test scripts/setup-company.test.mjs                    unit tests only
+//   node --env-file=.env --test scripts/setup-company.test.mjs    plus the run against a LOCAL Supabase
 //
 // The integration part creates accounts and data, so it only runs when
 // SUPABASE_URL points at localhost (supabase start). It needs
