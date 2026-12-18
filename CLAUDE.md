@@ -6,7 +6,8 @@ geofencem na serveru jen při start/stop a souřadnice se neukládají.
 
 ## Build a test
 ```
-supabase start && supabase db reset        # lokální backend (Docker)
+supabase start                             # lokální backend (Docker); seed se sám nepouští
+supabase test db                           # pgTAP testy v supabase/tests (v CI job Backend)
 cd app && flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # *.g.dart nejsou v gitu
 flutter analyze --no-fatal-infos && flutter test           # gate, stejně jako CI
