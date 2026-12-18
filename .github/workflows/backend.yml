@@ -1,7 +1,8 @@
 name: Backend
 
-# Database layer against a local Supabase stack on the runner: migrations
-# apply from scratch and the pgTAP tests in supabase/tests pass.
+# Everything that needs a running backend, against a local Supabase stack on
+# the runner: migrations apply from scratch, the pgTAP tests pass and
+# scripts/setup-company.mjs sets up a company that can track and export time.
 
 on:
   push:
@@ -10,7 +11,7 @@ on:
 
 jobs:
   database:
-    name: Database (migrations + pgTAP)
+    name: Local Supabase (migrations, pgTAP, company setup)
     runs-on: ubuntu-latest
 
     steps:
@@ -22,8 +23,35 @@ jobs:
         with:
           version: 2.117.0
 
-      - name: Start local database (applies migrations)
-        run: supabase db start
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Start local Supabase (applies migrations)
+        run: supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: pgTAP tests
         run: supabase test db
+
+      - name: Write .env for the local stack
+        run: |
+          supabase status -o env > "$RUNNER_TEMP/status.env"
+          echo "Variables printed by supabase status:"
+          cut -d= -f1 "$RUNNER_TEMP/status.env"
+          set -a; . "$RUNNER_TEMP/status.env"; set +a
+          {
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_SECRET_KEY=${SECRET_KEY:-$SERVICE_ROLE_KEY}"
+            echo "SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
+          } > .env
+
+      - name: Company setup from CSV (scripts/setup-company.mjs)
+        env:
+          REQUIRE_LOCAL_SUPABASE: '1'
+        run: node --env-file=.env --test scripts/setup-company.test.mjs
+
+      - name: Test accounts and seed.sql still work together
+        run: |
+          node --env-file=.env scripts/create-test-users.mjs
+          supabase db query --local -f supabase/seed.sql

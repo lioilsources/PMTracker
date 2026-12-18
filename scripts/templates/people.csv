@@ -1,0 +1,11 @@
+full_name;email;role;manager_email;jobs
+Jana Majitelová;jana.majitelova@firma.test;admin;;
+Karel Parťák;karel.partak@firma.test;manager;;
+Petr Zedník;petr.zednik@firma.test;member;karel.partak@firma.test;KARLIN|SKLAD
+Tomáš Obkladač;tomas.obkladac@firma.test;member;karel.partak@firma.test;KARLIN
+Eva Malířová;eva.malirova@firma.test;member;karel.partak@firma.test;KARLIN|PLZEN
+Jiří Elektrikář;jiri.elektrikar@firma.test;member;karel.partak@firma.test;KARLIN|PLZEN
+Marie Instalatérová;marie.instalaterova@firma.test;member;karel.partak@firma.test;PLZEN
+Lukáš Pomocník;lukas.pomocnik@firma.test;member;karel.partak@firma.test;KARLIN|PLZEN|SKLAD
+Ondřej Tesař;ondrej.tesar@firma.test;member;karel.partak@firma.test;PLZEN
+Alena Uklízečka;alena.uklizecka@firma.test;member;karel.partak@firma.test;KARLIN|SKLAD
