@@ -59,7 +59,12 @@ schema_paths = []
 
 [db.seed]
 # If enabled, seeds the database after migrations during a db reset.
-enabled = true
+# Off: seed.sql looks up auth users by e-mail and they cannot exist yet when
+# the stack starts, so `supabase start` and `supabase db reset` failed on it.
+# Run it by hand once the users are there:
+#   node --env-file=.env scripts/create-test-users.mjs
+#   supabase db query --local -f supabase/seed.sql
+enabled = false
 # Specifies an ordered list of seed files to load during db reset.
 # Supports glob patterns relative to supabase directory: "./seeds/*.sql"
 sql_paths = ["./seed.sql"]

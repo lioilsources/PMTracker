@@ -1,0 +1,29 @@
+name: Backend
+
+# Database layer against a local Supabase stack on the runner: migrations
+# apply from scratch and the pgTAP tests in supabase/tests pass.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  database:
+    name: Database (migrations + pgTAP)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.117.0
+
+      - name: Start local database (applies migrations)
+        run: supabase db start
+
+      - name: pgTAP tests
+        run: supabase test db
