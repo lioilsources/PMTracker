@@ -97,6 +97,7 @@ Dotaz jen čte. Vrátí jeden řádek na kontrolu se stavem `ok`, `pozor` nebo
 | funkce pro appku existují | nedoběhl `db push` |
 | nepřihlášený nezavolá žádnou funkci | nedoběhla migrace `harden_security` |
 | RLS na všech tabulkách v public | tabulka je čitelná komukoli s klíčem pro appku |
+| roli a vedoucího mění jen správce | nedoběhla migrace `protect_profile_columns`; člen by si mohl sám nastavit roli správce |
 | auto-stop je naplánovaný (pg_cron) | nedoběhla migrace `schedule_auto_stop` |
 | auto-stop naposledy doběhl | úloha padá; podívej se do `cron.job_run_details` |
 | žádné měření neběží déle než 12 hodin | auto-stop neběží |

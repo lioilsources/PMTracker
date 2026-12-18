@@ -61,41 +61,48 @@ checks(ord, kontrola, stav, detail) AS (
          COALESCE('bez RLS: ' || list, 'zapnuté všude')
     FROM no_rls
   UNION ALL
-  SELECT 6, 'auto-stop je naplánovaný (pg_cron)',
+  SELECT 6, 'roli a vedoucího mění jen správce',
+         CASE WHEN EXISTS (SELECT 1 FROM pg_trigger
+                            WHERE tgname = 'trg_profiles_protect_columns'
+                              AND tgrelid = 'public.profiles'::regclass AND tgenabled <> 'D')
+              THEN 'ok' ELSE 'CHYBA' END,
+         'trigger trg_profiles_protect_columns na tabulce profiles'
+  UNION ALL
+  SELECT 7, 'auto-stop je naplánovaný (pg_cron)',
          CASE WHEN (SELECT bool_and(active) FROM cron_job) THEN 'ok' ELSE 'CHYBA' END,
          COALESCE((SELECT 'rozvrh ' || schedule || CASE WHEN active THEN '' ELSE ', vypnutý' END FROM cron_job),
                   'job pmtracker-auto-stop neexistuje')
   UNION ALL
-  SELECT 7, 'auto-stop naposledy doběhl',
+  SELECT 8, 'auto-stop naposledy doběhl',
          CASE WHEN NOT EXISTS (SELECT 1 FROM cron_last) THEN 'pozor'
               WHEN (SELECT status FROM cron_last) = 'succeeded' THEN 'ok'
               ELSE 'CHYBA' END,
          COALESCE((SELECT status || ' ' || to_char(end_time AT TIME ZONE 'Europe/Prague', 'YYYY-MM-DD HH24:MI') FROM cron_last),
                   'ještě neběžel (první běh do 5 minut po nasazení)')
   UNION ALL
-  SELECT 8, 'žádné měření neběží déle než 12 hodin',
+  SELECT 9, 'žádné měření neběží déle než 12 hodin',
          CASE WHEN count(*) = 0 THEN 'ok' ELSE 'CHYBA' END,
          'běžících přes 12 h 10 min: ' || count(*)
     FROM time_entries
    WHERE stopped_at IS NULL AND started_at < NOW() - INTERVAL '12 hours 10 minutes'
   UNION ALL
-  SELECT 9, 'aktivní zakázky mají místo',
+  SELECT 10, 'aktivní zakázky mají místo',
          CASE WHEN count(*) FILTER (WHERE location IS NULL) = 0 THEN 'ok' ELSE 'pozor' END,
          'bez místa (poloha se u nich neověřuje): ' || count(*) FILTER (WHERE location IS NULL)
            || ' z ' || count(*)
     FROM jobs WHERE status = 'active'
   UNION ALL
-  SELECT 10, 'každý účet má profil',
+  SELECT 11, 'každý účet má profil',
          CASE WHEN count(*) = 0 THEN 'ok' ELSE 'pozor' END,
          'účtů bez profilu (přihlásí se, ale nic neuvidí): ' || count(*)
     FROM auth.users u WHERE NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = u.id)
   UNION ALL
-  SELECT 11, 'žádné testovací účty s veřejným heslem',
+  SELECT 12, 'žádné testovací účty s veřejným heslem',
          CASE WHEN count(*) = 0 THEN 'ok' ELSE 'CHYBA' END,
          'účtů @pmtracker.test: ' || count(*)
     FROM auth.users WHERE email LIKE '%@pmtracker.test'
   UNION ALL
-  SELECT 12, 'firma a lidé',
+  SELECT 13, 'firma a lidé',
          CASE WHEN (SELECT count(*) FROM profiles WHERE role = 'admin') = 0 THEN 'pozor' ELSE 'ok' END,
          'firem: ' || (SELECT count(*) FROM companies)
            || ', admin: ' || (SELECT count(*) FROM profiles WHERE role = 'admin')
