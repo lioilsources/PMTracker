@@ -61,6 +61,8 @@ Neumí:
 - [ ] Okruh zakázky je ověřený na místě: z nejvzdálenějšího rohu stavby jde
       měření zahájit bez zadání důvodu. Uvnitř budov bývá poloha nepřesná;
       začni na 200 m a zmenšuj až podle zkušenosti.
+- [ ] Parta má vlastní skupiny testerů: ve Firebase vlastní skupinu,
+      v TestFlightu externí skupinu (`docs/release.md`, „Kdo build dostane“).
 - [ ] Všichni mají v telefonu build vydaný proti pilotnímu projektu (iPhone
       přes TestFlight, Android přes Firebase App Distribution) a povolenou
       polohu „při používání aplikace“.
