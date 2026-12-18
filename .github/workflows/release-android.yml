@@ -35,14 +35,33 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      # Deviation from golden: Riverpod's *.g.dart files are not in git.
       - name: Generate code (Riverpod)
         working-directory: app
         run: dart run build_runner build --delete-conflicting-outputs
 
-      - name: Bump build number
+      # Deviation from golden: the app cannot start without its backend address,
+      # so a build without it must not reach testers.
+      - name: Check backend defines
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          [ -n "$SUPABASE_URL" ] || { echo "::error::Secret SUPABASE_URL is empty"; exit 1; }
+          [ -n "$SUPABASE_PUBLISHABLE_KEY" ] || { echo "::error::Secret SUPABASE_PUBLISHABLE_KEY is empty"; exit 1; }
+
+      - name: Set version from tag
         working-directory: app
         run: |
+          # The release tag is the version: v1.2.3 or v1.2.3-beta -> 1.2.3.
+          # Reading it from pubspec.yaml alone shipped every tag as whatever
+          # version the file still said. Manual runs (no tag) keep pubspec's.
           BASE=$(grep '^version:' pubspec.yaml | sed -E 's/^version: ([0-9.]+).*/\1/')
+          TAG="${GITHUB_REF_NAME#v}"
+          TAG="${TAG%%-*}"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            BASE="$TAG"
+          fi
           NEW="${BASE}+${{ github.run_number }}"
           sed -i -E "s/^version: .*/version: ${NEW}/" pubspec.yaml
           echo "Build version: ${NEW}"
@@ -59,11 +78,28 @@ jobs:
 
       - name: Build release AAB
         working-directory: app
-        run: flutter build appbundle --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY }}
+        # DART_DEFINES (repo variable, "KEY=value KEY2=value") adds the app's own defines.
+        env:
+          DART_DEFINES: ${{ vars.DART_DEFINES }}
+          # Deviation from golden: backend address and client key come from secrets.
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          DEFINES=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
+          for kv in $DART_DEFINES; do DEFINES+=("--dart-define=$kv"); done
+          flutter build appbundle --release "${DEFINES[@]}"
 
       - name: Build release APK
         working-directory: app
-        run: flutter build apk --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY }}
+        env:
+          DART_DEFINES: ${{ vars.DART_DEFINES }}
+          # Deviation from golden: backend address and client key come from secrets.
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          DEFINES=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
+          for kv in $DART_DEFINES; do DEFINES+=("--dart-define=$kv"); done
+          flutter build apk --release "${DEFINES[@]}"
 
       - name: Verify APK signing certificate
         run: |
@@ -89,6 +125,6 @@ jobs:
         with:
           appId: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
           serviceCredentialsFileContent: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
-          groups: Alfa
+          groups: alfa
           releaseNotes: "PMTracker ${{ github.ref_name }} (build ${{ github.run_number }})"
           file: app/build/app/outputs/flutter-apk/app-release.apk

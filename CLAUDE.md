@@ -19,8 +19,9 @@ flutter analyze --no-fatal-infos && flutter test           # gate, stejně jako 
 - `app/` — Flutter appka; `lib/core` (router, theme, Supabase klient), `lib/features` (auth, tracking, jobs, roster, reports, admin), `lib/shared`.
 - `supabase/` — migrace, pgTAP testy (`tests/`), `checks/pilot_backend.sql` (kontrola nasazeného backendu, jen čte), `seed.sql`, `config.toml`.
 - `scripts/` — spouštění, build APK, `setup-company.mjs` (firma z CSV, šablony v `scripts/templates/`).
-- `docs/` — `DECISIONS.md` (architektonická rozhodnutí), `PLAN.md` (fáze POC → MVP → PM), `pilot-backend.md` (projekt Supabase pro pilot), `pilot-runbook.md` (postup pilotu), `pilot-informace-pro-zamestnance.md` (návrh pro právníka).
-- `.github/workflows/` — CI a release workflowy.
+- `docs/` — `DECISIONS.md` (architektonická rozhodnutí), `PLAN.md` (fáze POC → MVP → PM), `pilot-backend.md` (projekt Supabase pro pilot), `pilot-runbook.md` (postup pilotu), `pilot-informace-pro-zamestnance.md` (návrh pro právníka), `release.md` (buildy pro testery, odchylky od golden workflowů); `index.html`, `privacy.html`, `support.html` jdou na GitHub Pages.
+- `.github/workflows/` — CI, Backend (lokální Supabase) a release workflowy (golden z `Distribution` s odchylkami, viz `docs/release.md`).
+- `store/forms.json` — co appka sbírá, podklad pro formuláře obchodů (`distctl forms`).
 
 ## Invarianty
 - `time_entries` se zapisují jen přes RPC `start_tracking()` / `stop_tracking()`; přímé INSERT/UPDATE/DELETE blokuje RLS.
@@ -30,4 +31,4 @@ flutter analyze --no-fatal-infos && flutter test           # gate, stejně jako 
 - Nasazená migrace se nemění; oprava je nová migrace. `supabase config push` se nepouští (viz `docs/pilot-backend.md`).
 
 ## Kam dál
-README, `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/pilot-backend.md`, `Prompts/`.
+README, `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/pilot-backend.md`, `docs/release.md`, `Prompts/`.
