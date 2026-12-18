@@ -19,7 +19,7 @@ flutter analyze --no-fatal-infos && flutter test           # gate, stejně jako 
 - `app/` — Flutter appka; `lib/core` (router, theme, Supabase klient), `lib/features` (auth, tracking, jobs, roster, reports, admin), `lib/shared`.
 - `supabase/` — migrace, pgTAP testy (`tests/`), `checks/pilot_backend.sql` (kontrola nasazeného backendu, jen čte), `seed.sql`, `config.toml`.
 - `scripts/` — spouštění, build APK, `setup-company.mjs` (firma z CSV, šablony v `scripts/templates/`).
-- `docs/` — `DECISIONS.md` (architektonická rozhodnutí), `PLAN.md` (fáze POC → MVP → PM), `pilot-backend.md` (projekt Supabase pro pilot).
+- `docs/` — `DECISIONS.md` (architektonická rozhodnutí), `PLAN.md` (fáze POC → MVP → PM), `pilot-backend.md` (projekt Supabase pro pilot), `pilot-runbook.md` (postup pilotu), `pilot-informace-pro-zamestnance.md` (návrh pro právníka).
 - `.github/workflows/` — CI a release workflowy.
 
 ## Invarianty
