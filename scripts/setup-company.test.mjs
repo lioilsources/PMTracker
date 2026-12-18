@@ -275,6 +275,31 @@ describe('against a local Supabase', { skip }, () => {
     assert.deepEqual((await rpc(other, 'get_timesheet_export', period)).body, []);
   });
 
+  test('--reset-password replaces a forgotten password', async () => {
+    const email = `petr.zednik${domain}`;
+    const old = credentials().find((c) => c.email === email).password;
+    const file = path.join(dir, 'heslo.csv');
+
+    const r = run(['--reset-password', email, '--out', file]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const [[, , fresh]] = parseCsv(readFileSync(file, 'utf8')).slice(1);
+    assert.notEqual(fresh, old);
+    assert.ok(!r.stdout.includes(fresh), 'the password was printed');
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+
+    await signIn(email, fresh);
+    const stale = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { apikey: publishable, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: old }),
+    });
+    assert.equal(stale.status, 400);
+
+    const unknown = run(['--reset-password', `nikdo${domain}`, '--out', file]);
+    assert.equal(unknown.status, 1);
+    assert.match(unknown.stderr, /neexistuje/);
+  });
+
   test('a broken file stops the run before the first write', async () => {
     const broken = path.join(dir, 'broken.csv');
     writeFileSync(broken, `full_name;email;role;manager_email;jobs\nNový Člověk;novy${domain};member;;NENI\n`);

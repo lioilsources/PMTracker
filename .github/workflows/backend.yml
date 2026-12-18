@@ -51,7 +51,47 @@ jobs:
           REQUIRE_LOCAL_SUPABASE: '1'
         run: node --env-file=.env --test scripts/setup-company.test.mjs
 
+      # docs/pilot-backend.md, walked through against the local stack.
+      - name: Pilot backend check passes (supabase/checks/pilot_backend.sql)
+        run: |
+          supabase db push --local --dry-run
+          supabase db query --local -f supabase/checks/pilot_backend.sql | tee "$RUNNER_TEMP/check.txt"
+          grep -q 'auto-stop je naplánovaný' "$RUNNER_TEMP/check.txt"
+          if grep -q 'CHYBA' "$RUNNER_TEMP/check.txt"; then
+            echo "::error::pilot_backend.sql reports CHYBA"; exit 1
+          fi
+
       - name: Test accounts and seed.sql still work together
         run: |
           node --env-file=.env scripts/create-test-users.mjs
           supabase db query --local -f supabase/seed.sql
+
+      - name: The check flags test accounts with public passwords
+        run: |
+          supabase db query --local -f supabase/checks/pilot_backend.sql > "$RUNNER_TEMP/check2.txt"
+          grep 'testovací účty' "$RUNNER_TEMP/check2.txt" | grep -q 'CHYBA'
+
+      - name: Backup and restore (supabase db dump, psql)
+        run: |
+          set -euo pipefail
+          . "$RUNNER_TEMP/status.env"
+          state() {
+            psql "$DB_URL" -At -v ON_ERROR_STOP=1 -c "
+              SELECT (SELECT count(*) FROM auth.users) || ' accounts, '
+                  || (SELECT count(*) FROM profiles) || ' profiles, '
+                  || (SELECT count(*) FROM jobs) || ' jobs, '
+                  || (SELECT count(*) FROM job_assignments) || ' assignments, '
+                  || (SELECT count(*) FROM time_entries) || ' entries, '
+                  || (SELECT COALESCE(sum(duration_seconds), 0) FROM time_entries) || ' s, passwords '
+                  || (SELECT md5(string_agg(id::text || encrypted_password, ',' ORDER BY id)) FROM auth.users)"
+          }
+          before=$(state); echo "before:  $before"
+          supabase db dump --local --data-only --use-copy -f "$RUNNER_TEMP/data.sql"
+          supabase db reset --local --no-seed
+          echo "emptied: $(state)"
+          test "$(psql "$DB_URL" -At -c 'SELECT count(*) FROM profiles')" = 0
+          psql "$DB_URL" --single-transaction -v ON_ERROR_STOP=1 \
+            -c 'SET session_replication_role = replica' -f "$RUNNER_TEMP/data.sql" > /dev/null
+          after=$(state); echo "after:   $after"
+          test "$before" = "$after"
+          test "$(psql "$DB_URL" -At -c "SELECT count(*) FROM cron.job WHERE jobname = 'pmtracker-auto-stop'")" = 1

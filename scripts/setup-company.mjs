@@ -6,16 +6,18 @@
 // Usage:
 //   node --env-file=.env scripts/setup-company.mjs --company "Firma s.r.o." \
 //        --people lide.csv --jobs zakazky.csv [--dry-run] [--out run/ucty.csv]
+//   node --env-file=.env scripts/setup-company.mjs --reset-password <email>
 //   node --env-file=.env scripts/setup-company.mjs --test-users
 //
 // Templates: scripts/templates/people.csv, scripts/templates/jobs.csv.
 // SUPABASE_URL and SUPABASE_SECRET_KEY are read from the environment (.env)
 // only, never from the command line. The secret key bypasses RLS.
-// Passwords of new accounts are not printed; they go to a file in run/
-// (gitignored).
+// Passwords are never printed; they go to a file in run/ (gitignored).
+// --reset-password is the way out of a forgotten password while the app has
+// no reset screen and the project sends no e-mail.
 
 import { randomInt } from 'node:crypto';
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -248,6 +250,7 @@ function createApi(url, key) {
       });
       return body.id;
     },
+    setPassword: (id, password) => call('PUT', `/auth/v1/admin/users/${id}`, { body: { password } }),
   };
 }
 
@@ -259,7 +262,10 @@ const ewkt = (job) => (job.lat === null ? null : `SRID=4326;POINT(${job.lon} ${j
 
 function parseArgs(argv) {
   const args = { dryRun: false, testUsers: false };
-  const takesValue = { '--company': 'company', '--people': 'people', '--jobs': 'jobs', '--out': 'out' };
+  const takesValue = {
+    '--company': 'company', '--people': 'people', '--jobs': 'jobs', '--out': 'out',
+    '--reset-password': 'resetPassword',
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') args.dryRun = true;
@@ -276,6 +282,7 @@ function parseArgs(argv) {
 const USAGE = `Použití:
   node --env-file=.env scripts/setup-company.mjs --company "Firma s.r.o." \\
        --people lide.csv --jobs zakazky.csv [--dry-run] [--out run/ucty.csv]
+  node --env-file=.env scripts/setup-company.mjs --reset-password clovek@firma.test
   node --env-file=.env scripts/setup-company.mjs --test-users
 
 Šablony CSV: scripts/templates/people.csv, scripts/templates/jobs.csv`;
@@ -301,12 +308,35 @@ function slug(name) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'firma';
 }
 
-async function writeCredentials(file, rows) {
+const stamp = () => new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+const runDir = () => path.resolve(import.meta.dirname, '..', 'run');
+
+// Never overwrites: an older file may hold passwords nobody has handed over yet.
+async function writeCredentials(wanted, rows) {
+  let file = wanted;
+  if (await access(file).then(() => true, () => false)) {
+    const ext = path.extname(wanted);
+    file = `${wanted.slice(0, wanted.length - ext.length)}-${stamp()}${ext}`;
+  }
   await mkdir(path.dirname(file), { recursive: true });
   const cell = (v) => (/[;"\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
   const lines = ['full_name;email;password', ...rows.map((r) => [r.fullName, r.email, r.password].map(cell).join(';'))];
   await writeFile(file, `\uFEFF${lines.join('\r\n')}\r\n`, { mode: 0o600 });
   await chmod(file, 0o600);
+  return file;
+}
+
+async function resetPassword(api, email, out, log) {
+  const id = (await api.listUsers()).get(email.trim().toLowerCase());
+  if (!id) throw new Error(`Účet ${email} neexistuje`);
+  const password = generatePassword();
+  await api.setPassword(id, password);
+  const file = await writeCredentials(
+    out ? path.resolve(out) : path.join(runDir(), `heslo-${stamp()}.csv`),
+    [{ fullName: '', email: email.trim().toLowerCase(), password }],
+  );
+  log(`Nové heslo je v souboru: ${file}`);
+  log('Předej ho a soubor smaž. Staré heslo už neplatí.');
 }
 
 export async function main(argv, env = process.env, log = console.log) {
@@ -320,6 +350,11 @@ export async function main(argv, env = process.env, log = console.log) {
   if (args.testUsers) {
     if (!haveEnv) throw new Error('Chybí SUPABASE_URL nebo SUPABASE_SECRET_KEY');
     await createTestUsers(createApi(url, key), log);
+    return 0;
+  }
+  if (args.resetPassword) {
+    if (!haveEnv) throw new Error('Chybí SUPABASE_URL nebo SUPABASE_SECRET_KEY');
+    await resetPassword(createApi(url, key), args.resetPassword, args.out, log);
     return 0;
   }
 
@@ -385,11 +420,10 @@ export async function main(argv, env = process.env, log = console.log) {
     }
   } finally {
     if (credentials.length > 0) {
-      const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
-      const file = args.out
-        ? path.resolve(args.out)
-        : path.resolve(import.meta.dirname, '..', 'run', `${slug(args.company)}-ucty-${stamp}.csv`);
-      await writeCredentials(file, credentials);
+      const file = await writeCredentials(
+        args.out ? path.resolve(args.out) : path.join(runDir(), `${slug(args.company)}-ucty-${stamp()}.csv`),
+        credentials,
+      );
       log(`Hesla nových účtů (${credentials.length}): ${file}`);
       log('Soubor obsahuje hesla. Předej je lidem a potom ho smaž.');
     }
