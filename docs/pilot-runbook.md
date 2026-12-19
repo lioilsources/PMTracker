@@ -38,17 +38,19 @@ Umí:
   je člověk v okruhu zakázky;
 - zahájit mimo místo po zadání důvodu; záznam je označený a důvod vidí vedoucí;
 - vedoucí vidí svou partu a přehled hodin;
-- zapomenuté měření se po 12 hodinách samo ukončí a označí.
+- zapomenuté měření se po 12 hodinách samo ukončí a označí;
+- vedoucí a správce si v Reportech stáhnou výkaz období jako CSV (tlačítko
+  sdílení vpravo nahoře);
+- vedoucí založí zakázku s místem (šířka a délka) a v detailu zakázky k ní
+  přiřadí lidi.
 
 Neumí:
 
 - **Bez signálu nejde měření zahájit ani ukončit.** Nic se neodloží na později.
+  Appka to řekne větou („Nejste připojeni k internetu. Měření se nezahájilo…“).
 - Opravit nebo dopsat záznam. Chyba se řeší v porovnání, ne v appce.
-- Stáhnout výkaz jako soubor. Funkce na serveru je hotová
-  (`get_timesheet_export`), tlačítko v appce zatím není. Porovnání se dělá
-  z tabulky podle kroku 2 týdenního postupu.
-- Založit nebo upravit zakázku s místem a přiřadit lidi. Dělá to vedoucí pilotu
-  ze souborů CSV.
+- Odebrat člověka ze zakázky a hromadně založit lidi. Rozpis na začátku dělá
+  vedoucí pilotu ze souborů CSV.
 - Registraci, pozvánky a obnovu hesla e-mailem.
 
 ## Před pilotem
@@ -187,15 +189,16 @@ opravit jako první.
 | Zapomenuté heslo | `node --env-file=.env.pilot scripts/setup-company.mjs --reset-password <e-mail>`; nové heslo je v souboru v `run/` |
 | „Nejste přiřazeni k žádné aktivní zakázce“ | doplň zakázku člověku v `lide.csv` a pusť `setup-company.mjs` znovu |
 | Na stavbě chce appka důvod (dialog „Mimo geofence“) | zkontroluj souřadnice a okruh v `zakazky.csv`, oprav a pusť `setup-company.mjs` znovu |
-| Hláška obsahuje `Already tracking time` | měření už běží; nejdřív ho ukonči |
-| Hláška obsahuje `SocketException` nebo `Failed host lookup` | není signál; čas na papír, zkusit později |
-| Po stisku „Zahájit výkaz“ se nic nestane | nejspíš není signál; čas na papír, zkusit později |
+| „Měření už běží. Nejdřív ho ukončete.“ | měření běží; ukončit a zahájit znovu |
+| „Nejste připojeni k internetu…“ | není signál; čas na papír, zkusit později |
+| „Polohu se nepodařilo zjistit…“ | telefon do 20 sekund nenašel polohu; vyjít ven nebo k oknu a zkusit znovu |
 | Měření běží přes noc | po 12 hodinách se ukončí samo; v porovnání ho oprav podle ručního výkazu |
 | Nový člověk v partě | přidej řádek do `lide.csv` a pusť `setup-company.mjs` znovu |
 | Člověk skončil | odeber účet v dashboardu (Authentication → Users); záznamy zůstanou |
 | Nová stavba | přidej řádek do `zakazky.csv`, lidem doplň kód zakázky, pusť `setup-company.mjs` znovu |
 
-Hlášky serveru jsou zatím anglicky a appka je ukazuje tak, jak přijdou.
+Běžné hlášky jsou česky. Méně častá chyba serveru se ukáže jako „Server
+požadavek odmítl:“ a anglický text; ten opiš do deníku potíží.
 
 ## Po pilotu
 
