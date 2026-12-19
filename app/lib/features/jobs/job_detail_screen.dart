@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/user_message.dart';
 import '../auth/auth_provider.dart';
 import '../../shared/widgets/error_view.dart';
+import 'assign_member_sheet.dart';
 
 part 'job_detail_screen.g.dart';
 
@@ -174,6 +176,43 @@ class _AssignmentsCard extends StatelessWidget {
     required this.ref,
   });
 
+  // Row level security decides who may be listed and who may assign: the
+  // company's people, and the manager of the job or an admin.
+  Future<void> _assign(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final client = Supabase.instance.client;
+    try {
+      final profiles = await client.from('profiles').select('id, full_name, role');
+      final assignments = await ref.read(jobAssignmentsProvider(jobId).future);
+      if (!context.mounted) return;
+
+      final memberId = await showModalBottomSheet<String>(
+        context: context,
+        builder: (_) => AssignMemberSheet(
+            candidates: unassignedMembers(profiles, assignments)),
+      );
+      if (memberId == null) return;
+
+      await client.from('job_assignments').insert({
+        'job_id': jobId,
+        'member_id': memberId,
+        'assigned_by': client.auth.currentUser!.id,
+      });
+      ref.invalidate(jobAssignmentsProvider(jobId));
+    } on PostgrestException catch (e) {
+      // 42501: the row level security policy refused the insert.
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.code == '42501'
+              ? 'Přiřazovat smí vedoucí této zakázky nebo správce.'
+              : userMessage(e, offline: ''))));
+    } on Exception catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(userMessage(e,
+              offline: 'Nejste připojeni k internetu. '
+                  'Přiřazení se neuložilo.'))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -191,7 +230,7 @@ class _AssignmentsCard extends StatelessWidget {
                   TextButton.icon(
                     icon: const Icon(Icons.person_add, size: 16),
                     label: const Text('Přidat'),
-                    onPressed: () {}, // TODO: implementovat
+                    onPressed: () => _assign(context),
                   ),
               ],
             ),
