@@ -8,6 +8,11 @@ import '../../core/user_message.dart';
 
 part 'tracking_provider.g.dart';
 
+/// What `stop_tracking` gets. Stopping needs no location: the server checks
+/// the place only on start, so the phone does not read or send it here.
+Map<String, dynamic> stopTrackingParams(String entryId) =>
+    {'p_entry_id': entryId};
+
 class ActiveEntry {
   final String id;
   final String jobId;
@@ -55,12 +60,8 @@ class TrackingNotifier extends _$TrackingNotifier {
   Future<void> stopTracking() async {
     final entry = await future;
     if (entry == null) return;
-    final pos = await _getPosition();
-    await Supabase.instance.client.rpc('stop_tracking', params: {
-      'p_entry_id': entry.id,
-      'p_lat': pos.latitude,
-      'p_lon': pos.longitude,
-    });
+    await Supabase.instance.client
+        .rpc('stop_tracking', params: stopTrackingParams(entry.id));
     ref.invalidateSelf();
     ref.invalidate(todaySecondsProvider);
   }
@@ -77,7 +78,7 @@ class TrackingNotifier extends _$TrackingNotifier {
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied) {
         throw const UserFacingException(
-            'Bez přístupu k poloze nejde měření zahájit ani ukončit.');
+            'Bez přístupu k poloze nejde měření zahájit.');
       }
     }
     if (permission == LocationPermission.deniedForever) {

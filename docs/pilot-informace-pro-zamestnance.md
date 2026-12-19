@@ -23,14 +23,16 @@ správně. [Ke mzdě, hodnocení ani postihům se nepoužijí. — potvrdit]
   stavby), a uloží jen výsledek: **na místě**, nebo **mimo místo**.
 - Když jste mimo místo, aplikace se zeptá na důvod. Měření se zahájí, záznam
   je označený a důvod vidí váš vedoucí.
-- Když stisknete **Ukončit výkaz**, uloží se čas ukončení.
+- Když stisknete **Ukončit výkaz**, uloží se čas ukončení. Polohu při tom
+  aplikace nezjišťuje.
 - Když měření zapomenete ukončit, po 12 hodinách se ukončí samo a záznam se
   označí jako ukončený automaticky.
 
 ## Co aplikace nedělá
 
 - **Nesleduje vás během dne.** Polohu zjišťuje jen ve chvíli, kdy stisknete
-  tlačítko. Mezi zahájením a ukončením polohu nezjišťuje a na pozadí neběží.
+  **Zahájit výkaz**. Během měření ani při ukončení ji nezjišťuje a na pozadí
+  neběží.
 - **Neukládá, kde jste byli.** Souřadnice se po výpočtu zahodí. V databázi je
   jen údaj „na místě“ / „mimo místo“.
 - Nemá přístup ke kontaktům, fotkám, zprávám ani k ničemu dalšímu v telefonu.
@@ -109,10 +111,10 @@ Stížnost můžete podat u Úřadu pro ochranu osobních údajů (uoou.gov.cz).
    dlouho v běžném provozu (vazba na dobu uchování evidence pracovní doby)?
 7. **Využití údajů.** Lze údaje z aplikace po zkoušce použít jako podklad pro
    mzdy? Co musí být zaměstnancům řečeno předem?
-8. **Poloha při ukončení.** Aplikace teď při ukončení polohu zjistí a odešle,
-   server ji ale nepoužije ani neuloží. Má se odesílání při ukončení
-   odstranit, nebo se má poloha ověřovat i při ukončení? Text výše popisuje
-   jen ověření při zahájení; s odpovědí se upraví aplikace i text.
+8. **Poloha při ukončení.** Aplikace polohu při ukončení nezjišťuje ani
+   neodesílá (rozhodnutí provozovatele z 19. 12. 2026: co nejméně údajů).
+   Stačí ověření jen při zahájení, nebo ho zaměstnavatel potřebuje i při
+   ukončení? Kdyby ano, je to nové zpracování a text se musí změnit předem.
 9. **Role zaměstnavatele a provozovatele.** Kdo je správce a kdo zpracovatel,
    když aplikaci provozuje jiná osoba než zaměstnavatel?
 
@@ -121,9 +123,9 @@ Stížnost můžete podat u Úřadu pro ochranu osobních údajů (uoou.gov.cz).
 | Tvrzení | Kde se dá ověřit |
 |---|---|
 | Souřadnice se neukládají | `supabase/migrations/20260618000000_init.sql`, funkce `start_tracking`: ukládá `within_geofence`, ne `p_lat` a `p_lon` |
-| Poloha jen při stisku tlačítka | `app/lib/features/tracking/tracking_provider.dart`, `_getPosition()` se volá jen ze `startTracking` a `stopTracking` |
+| Poloha jen při stisku tlačítka | `app/lib/features/tracking/tracking_provider.dart`, `_getPosition()` se volá jen ze `startTracking` |
 | Žádná poloha na pozadí | `AndroidManifest.xml` nemá `ACCESS_BACKGROUND_LOCATION`; `Info.plist` má jen `NSLocationWhenInUseUsageDescription` |
-| Při ukončení se poloha neověřuje | funkce `stop_tracking` parametry `p_lat` a `p_lon` nepoužívá |
+| Při ukončení se poloha nezjišťuje ani neposílá | `stopTrackingParams()` v témže souboru posílá jen číslo záznamu, hlídá to test v `app/test/widget_test.dart`; funkce `stop_tracking` parametry `p_lat` a `p_lon` nepoužívá |
 | Kdo co vidí | pravidla RLS v `supabase/migrations/`, testy v `supabase/tests/database/` |
 | Automatické ukončení po 12 hodinách | funkce `auto_stop_forgotten_entries`, test `auto_stop.test.sql` |
 | Datové centrum v EU | region se volí při zakládání projektu, viz `docs/pilot-backend.md` |

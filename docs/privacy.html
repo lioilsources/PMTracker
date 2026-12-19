@@ -43,11 +43,10 @@
     <li><strong>Záznamy času:</strong> zakázka, čas zahájení a ukončení, údaj „na místě“ nebo
     „mimo místo“, důvod, pokud jste měření zahájili mimo místo, a označení, že měření po
     12 hodinách ukončil systém.</li>
-    <li><strong>Poloha:</strong> jen ve chvíli, kdy stisknete <em>Zahájit výkaz</em> nebo
-    <em>Ukončit výkaz</em>. Telefon ji pošle na server. Při zahájení server spočítá, jestli
-    jste v okruhu zakázky, a uloží jen výsledek. Při ukončení server polohu nepoužije.
-    Souřadnice se neukládají v žádném z obou případů. Mezi stisky aplikace polohu nezjišťuje
-    a na pozadí neběží.</li>
+    <li><strong>Poloha:</strong> jen ve chvíli, kdy stisknete <em>Zahájit výkaz</em>.
+    Telefon ji pošle na server, ten spočítá, jestli jste v okruhu zakázky, a uloží jen
+    výsledek. Souřadnice se neukládají. Při ukončení ani během měření aplikace polohu
+    nezjišťuje a na pozadí neběží.</li>
     <li><strong>Technické údaje o přihlášení:</strong> čas, IP adresa a typ zařízení, které
     zaznamená služba pro přihlašování.</li>
   </ul>
@@ -69,8 +68,8 @@
   firma nebo dokud o smazání nepožádáte. Napište správci své firmy nebo na adresu níže.</p>
 
   <h2>Oprávnění v telefonu</h2>
-  <p>Aplikace žádá jen o polohu při používání aplikace. Bez ní nejde měření zahájit ani
-  ukončit. Nemá přístup ke kontaktům, fotkám ani k dalším údajům v telefonu.</p>
+  <p>Aplikace žádá jen o polohu při používání aplikace. Bez ní nejde měření zahájit.
+  Nemá přístup ke kontaktům, fotkám ani k dalším údajům v telefonu.</p>
 
   <h2>Děti</h2>
   <p>Aplikace je pracovní nástroj a není určená dětem.</p>
@@ -103,11 +102,11 @@
     <li><strong>Time records:</strong> job, start and end time, an "on site" or "off site" flag,
     the reason if you started off site, and a flag when the system stopped the timer after
     12 hours.</li>
-    <li><strong>Location:</strong> only at the moment you press <em>Start</em> or <em>Stop</em>.
-    The phone sends it to the server. On start the server works out whether you are within
-    the radius of the job site and stores only the result. On stop the server does not use
-    the location. The coordinates are not stored in either case. Between presses the app does
-    not read your location and it does not run in the background.</li>
+    <li><strong>Location:</strong> only at the moment you press <em>Start</em>.
+    The phone sends it to the server, which works out whether you are within the radius of
+    the job site and stores only the result. The coordinates are not stored. The app does not
+    read your location when you stop a timer or while it runs, and it does not run in the
+    background.</li>
     <li><strong>Sign-in technical data:</strong> time, IP address and device type, recorded by
     the sign-in service.</li>
   </ul>
@@ -131,7 +130,7 @@
 
   <h2>Phone permissions</h2>
   <p>The app asks only for location while the app is in use. Without it a timer cannot be
-  started or stopped. It has no access to contacts, photos or other data on the phone.</p>
+  started. It has no access to contacts, photos or other data on the phone.</p>
 
   <h2>Children</h2>
   <p>The app is a work tool and is not intended for children.</p>

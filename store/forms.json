@@ -5,5 +5,5 @@
   "kids_age_band": null,
   "data_collected": ["email", "location", "user_content"],
   "min_age": null,
-  "_note": "email: přihlášení. location: přesná poloha při stisku Zahájit/Ukončit, server uloží jen výsledek ověření, souřadnice ne. user_content: důvod zahájení mimo místo. Jméno a roli zadává firma, ne zařízení. Podrobně docs/privacy.html a docs/release.md."
+  "_note": "email: přihlášení. location: přesná poloha při stisku Zahájit výkaz, server uloží jen výsledek ověření, souřadnice ne. user_content: důvod zahájení mimo místo. Jméno a roli zadává firma, ne zařízení. Podrobně docs/privacy.html a docs/release.md."
 }
