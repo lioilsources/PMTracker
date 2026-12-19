@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 
-import { buildPlan, generatePassword, parseCsv } from './setup-company.mjs';
+import { buildPlan, generatePassword, parseCsv, schemaHeaders } from './setup-company.mjs';
 
 const here = import.meta.dirname;
 const script = path.join(here, 'setup-company.mjs');
@@ -110,9 +110,11 @@ const skip = !isLocal || !secret || !publishable
   : false;
 
 const bearer = (key) => (key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {});
+// The whole run can be pointed at another schema: SUPABASE_SCHEMA=pmtracker.
+const profile = schemaHeaders(process.env.SUPABASE_SCHEMA);
 
 async function admin(route) {
-  const res = await fetch(`${url}${route}`, { headers: { apikey: secret, ...bearer(secret) } });
+  const res = await fetch(`${url}${route}`, { headers: { apikey: secret, ...bearer(secret), ...profile } });
   assert.equal(res.status, 200, `${route}: ${await res.clone().text()}`);
   return res.json();
 }
@@ -130,7 +132,7 @@ async function signIn(email, password) {
 async function rpc(token, fn, params = {}) {
   const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
     method: 'POST',
-    headers: { apikey: publishable, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    headers: { apikey: publishable, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...profile },
     body: JSON.stringify(params),
   });
   const text = await res.text();

@@ -208,12 +208,17 @@ export function generatePassword() {
 
 // ---------- Supabase REST ----------
 
-function createApi(url, key) {
+// PostgREST serves the first exposed schema unless these headers name another.
+export const schemaHeaders = (schema) =>
+  (schema && schema !== 'public' ? { 'Accept-Profile': schema, 'Content-Profile': schema } : {});
+
+function createApi(url, key, schema) {
   // sb_secret_… is not a JWT and belongs in apikey only; the legacy
   // service_role JWT has to be sent as a Bearer token as well.
   const headers = {
     apikey: key,
     ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}),
+    ...schemaHeaders(schema),
     'Content-Type': 'application/json',
   };
   async function call(method, route, { body, prefer } = {}) {
@@ -345,16 +350,18 @@ export async function main(argv, env = process.env, log = console.log) {
 
   const url = env.SUPABASE_URL?.replace(/\/+$/, '');
   const key = env.SUPABASE_SECRET_KEY;
+  // Set only when the backend lives in its own schema of a shared project.
+  const schema = env.SUPABASE_SCHEMA || 'public';
   const haveEnv = Boolean(url && key);
 
   if (args.testUsers) {
     if (!haveEnv) throw new Error('Chybí SUPABASE_URL nebo SUPABASE_SECRET_KEY');
-    await createTestUsers(createApi(url, key), log);
+    await createTestUsers(createApi(url, key, schema), log);
     return 0;
   }
   if (args.resetPassword) {
     if (!haveEnv) throw new Error('Chybí SUPABASE_URL nebo SUPABASE_SECRET_KEY');
-    await resetPassword(createApi(url, key), args.resetPassword, args.out, log);
+    await resetPassword(createApi(url, key, schema), args.resetPassword, args.out, log);
     return 0;
   }
 
@@ -378,7 +385,7 @@ export async function main(argv, env = process.env, log = console.log) {
     log('Soubory jsou v pořádku. Bez SUPABASE_URL a SUPABASE_SECRET_KEY se stav v databázi neporovnal.');
     return 0;
   }
-  const api = createApi(url, key);
+  const api = createApi(url, key, schema);
   const dry = args.dryRun;
   const note = dry ? ' (nanečisto)' : '';
 

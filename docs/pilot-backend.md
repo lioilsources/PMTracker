@@ -22,6 +22,10 @@ dělají v dashboardu a zkoušené nejsou.
 
 Potřebuješ Supabase CLI 2.117 nebo novější a Node 22 nebo novější.
 
+Když nový projekt založit nejde (účet má obsazené oba projekty tarifu Free),
+platí místo kroků 1, 3, 4, 6, 8 a 9 část [Sdílený projekt](#sdílený-projekt)
+na konci.
+
 ## 1. Nový projekt
 
 V dashboardu Supabase založ nový projekt:
@@ -210,3 +214,138 @@ Během pilotu: záloha jednou týdně a před každým `supabase db push`.
 - Rozhodni, jestli projekt zůstane (ostrý provoz), nebo se smaže. Smazání je
   nevratné a dělá ho vlastník účtu.
 - Vrať GitHub secrets na vývojový projekt, pokud pilotní projekt končí.
+
+## Sdílený projekt
+
+Varianta pro účet, kde nový projekt založit nejde: PMTracker žije ve schématu
+`pmtracker` projektu, který už slouží jiné appce. Databáze, API i přihlašování
+jsou společné, tabulky a funkce oddělené.
+
+Celý postup se zkouší v CI proti lokálnímu Supabase při každém PR (workflow
+**Backend**, job „Shared project (schema pmtracker)“): instalace vedle
+obsazeného `public`, shoda obou schémat, založení firmy, měření a export přes
+API, kontrola, auto-stop. Proti hostovanému projektu zkoušený není.
+
+### Který projekt sdílet
+
+Stav k 19. 12. 2026 (`supabase projects list`, `supabase backups list`, repa):
+
+| | Vývojový projekt PMTrackeru | Projekt hry Archion (repo OrbitronTactics) |
+|---|---|---|
+| Region | `eu-central-1` (Frankfurt) | `eu-west-1` (Irsko) |
+| Co v něm běží | zkušební data, build alpha.1 | ostrá hra, verze 1.0.2 v obchodech |
+| Přihlašování | e-mail a heslo, registrace jde vypnout | anonymní přihlášení hráčů, registraci vypnout nejde |
+| Zálohy | žádné automatické, bez PITR | žádné automatické, bez PITR |
+| Historie migrací (`supabase db push`) | naše | cizí |
+| PostGIS, pg_cron | oboje je | pg_cron podle migrací hry je; PostGIS neověřeno, instalace by ho přidala |
+
+Oba projekty jsou v jedné organizaci a žádný nemá automatické zálohy, což
+odpovídá tarifu Free; tarif sám z CLI vyčíst nejde.
+
+**Doporučení: vývojový projekt PMTrackeru.** Je ve Frankfurtu, dá se v něm
+vypnout registrace a nic cizího v něm neběží. V projektu hry by docházka lidí
+sdílela přihlašování s anonymními hráči a s otevřenou registrací a každá naše
+chyba by mířila na ostrou hru. Rozhoduje vlastník účtu.
+
+### Co sdílení znamená
+
+| Oblast | Dopad |
+|---|---|
+| Uživatelé | Jedna tabulka `auth.users` pro obě appky. Účet druhé appky se do PMTrackeru přihlásí, ale nemá profil, takže nevidí nic a funkce odpoví „Profile not found“ (RLS, zkouší testy). Stejný e-mail je v obou appkách tentýž účet s jedním heslem. |
+| Registrace | Nastavení Auth je společné. V projektu hry musí zůstat zapnutá registrace i anonymní přihlášení; kdokoli s klíčem z appky si tam založí účet. K datům PMTrackeru se nedostane, ale účet vznikne. |
+| Nepřihlášení | Schéma `pmtracker` nedává roli `anon` nic: ani tabulky, ani funkce (zkouší CI). |
+| Klíče | Publishable i secret klíč jsou společné. Secret klíč v `.env.pilot` obchází RLS v celém projektu, tedy i u druhé appky. |
+| Limity | Společné: velikost databáze, počet aktivních uživatelů za měsíc, přenos dat, limity přihlášení a e-mailů na IP a hodinu. |
+| Zálohy a obnova | Záloha projektu z dashboardu vrací obě appky naráz. Naše záloha proto bere jen schéma `pmtracker`, bez `auth`; viz níže. |
+| Migrace | `supabase db push` se proti sdílenému projektu z tohoto repa **nepouští**: historie migrací v projektu patří jedné appce. Schéma se instaluje souborem `supabase/shared/pmtracker.sql`. |
+| pg_cron | Úloha se jmenuje `pmtracker-auto-stop-pmtracker` a volá funkci ve schématu. Úlohy druhé appky nemění. Běh je vidět ve společné `cron.job_run_details`. |
+| PostGIS | Musí být ve schématu `extensions`. Když v projektu není, instalace ho tam přidá; když je jinde, instalace skončí chybou a nic nezmění. |
+| Smazání | `DROP SCHEMA pmtracker CASCADE` a `SELECT cron.unschedule('pmtracker-auto-stop-pmtracker')` odstraní všechno naše. Účty v `auth.users` zůstanou. Nevratné, dělá vlastník účtu. |
+
+### Postup
+
+1. **Záloha před zásahem** (jen schéma, pro jistotu):
+
+   ```bash
+   supabase link --project-ref <ref sdíleného projektu>
+   supabase db dump --linked --schema public -f run/backup/pred-pmtracker-$(date +%F).sql
+   ```
+
+   `supabase link` přepne checkout na sdílený projekt; `db dump` jinak cíl
+   zvolit neumí.
+
+2. **Instalace schématu.** Jedna transakce: buď se nainstaluje všechno, nebo
+   se nezmění nic. Když schéma `pmtracker` už existuje, skončí chybou.
+
+   ```bash
+   supabase db query --linked --project-ref <ref sdíleného projektu> -f supabase/shared/pmtracker.sql
+   ```
+
+   Soubor je jeden příkaz (`DO` blok), protože `supabase db query` víc příkazů
+   v souboru nevezme. `--project-ref` nechá tenhle checkout napojený tam, kde
+   byl. V CI se takhle instaluje do lokální databáze; proti hostovanému
+   projektu jde dotaz přes Management API a zkoušený není.
+
+3. **Vystavení v API.** V dashboardu: Project Settings → Data API → Exposed
+   schemas, přidat `pmtracker`. **Až po kroku 2.** Vystavené schéma, které
+   neexistuje, shodí API celého projektu, tedy i druhé appce (PostgREST
+   nenačte schéma; v CI to tak dopadlo).
+
+4. **Kontrola.** Dotazy v `supabase/checks/` míří na `public`; nástroj je
+   přepíše na schéma:
+
+   ```bash
+   mkdir -p run
+   (cd tools/schemabundle && go run . rewrite < ../../supabase/checks/pilot_backend.sql) > run/check-pmtracker.sql
+   supabase db query --linked --project-ref <ref sdíleného projektu> -f run/check-pmtracker.sql
+   ```
+
+   Ve sdíleném projektu neplatí dva řádky: „migrace“ ukazuje historii druhé
+   appky a „každý účet má profil“ počítá i její uživatele.
+
+5. **Klíče.** `.env.pilot` podle kroku 2 nahoře, s klíči sdíleného projektu
+   a s řádkem `SUPABASE_SCHEMA=pmtracker`. Skript `setup-company.mjs` pak
+   zakládá firmu do schématu (krok 5 nahoře beze změny).
+
+6. **Build.** Appka bere schéma z `--dart-define=SUPABASE_SCHEMA`. Release
+   workflowy ho čtou z proměnné repa:
+
+   ```bash
+   gh variable set DART_DEFINES --body "SUPABASE_SCHEMA=pmtracker"
+   ```
+
+   Secrets `SUPABASE_URL` a `SUPABASE_PUBLISHABLE_KEY` musí patřit sdílenému
+   projektu (krok 8 nahoře). Od té chvíle jde každý build z tagu do schématu
+   `pmtracker`; starší buildy dál čtou `public`.
+
+7. **Auth.** Krok 6 nahoře platí jen tam, kde to druhá appka dovolí. Ve
+   vývojovém projektu PMTrackeru beze změny, a navíc smaž šest účtů
+   `…@pmtracker.test` (Authentication → Users): jejich hesla jsou ve veřejném
+   repu.
+
+### Zálohy ve sdíleném projektu
+
+```bash
+mkdir -p run/backup
+supabase db dump --linked --data-only --use-copy --schema pmtracker \
+     -f run/backup/pmtracker-$(date +%F).sql
+```
+
+Soubor obsahuje profily, zakázky, přiřazení a záznamy času, **ne účty**:
+`auth` je společné a jeho obnova by přepsala i uživatele druhé appky. Když
+účty zmizí, založí je znovu `setup-company.mjs` (lidé dostanou nová hesla)
+a profily se obnoví ze zálohy podle e-mailu ručně. Obnova ve sdíleném
+projektu zkoušená není.
+
+### Pozdější migrace
+
+Nová migrace v `supabase/migrations/` se do schématu dostane takto:
+
+```bash
+(cd tools/schemabundle && go run . migration ../../supabase/migrations/<soubor>.sql) > run/krok.sql
+supabase db query --linked --project-ref <ref sdíleného projektu> -f run/krok.sql
+```
+
+Soubor `supabase/shared/pmtracker.sql` je generovaný a ručně se needituje. CI
+ho při každém PR vyrobí znovu z migrací a porovná s tím v repu; když se liší,
+stáhni artefakt `shared-schema` z běhu a soubor nahraď.
