@@ -17,8 +17,8 @@ entries AS (
          te.stopped_at IS NULL AS running,
          te.within_geofence IS FALSE AS off_site,
          te.auto_stopped
-    FROM time_entries te
-    JOIN profiles p ON p.id = te.member_id
+    FROM public.time_entries te
+    JOIN public.profiles p ON p.id = te.member_id
    WHERE te.started_at >= (SELECT since FROM bounds)
 )
 SELECT full_name                                   AS clen,

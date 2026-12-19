@@ -83,19 +83,19 @@ checks(ord, kontrola, stav, detail) AS (
   SELECT 9, 'žádné měření neběží déle než 12 hodin',
          CASE WHEN count(*) = 0 THEN 'ok' ELSE 'CHYBA' END,
          'běžících přes 12 h 10 min: ' || count(*)
-    FROM time_entries
+    FROM public.time_entries
    WHERE stopped_at IS NULL AND started_at < NOW() - INTERVAL '12 hours 10 minutes'
   UNION ALL
   SELECT 10, 'aktivní zakázky mají místo',
          CASE WHEN count(*) FILTER (WHERE location IS NULL) = 0 THEN 'ok' ELSE 'pozor' END,
          'bez místa (poloha se u nich neověřuje): ' || count(*) FILTER (WHERE location IS NULL)
            || ' z ' || count(*)
-    FROM jobs WHERE status = 'active'
+    FROM public.jobs WHERE status = 'active'
   UNION ALL
   SELECT 11, 'každý účet má profil',
          CASE WHEN count(*) = 0 THEN 'ok' ELSE 'pozor' END,
          'účtů bez profilu (přihlásí se, ale nic neuvidí): ' || count(*)
-    FROM auth.users u WHERE NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = u.id)
+    FROM auth.users u WHERE NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id)
   UNION ALL
   SELECT 12, 'žádné testovací účty s veřejným heslem',
          CASE WHEN count(*) = 0 THEN 'ok' ELSE 'CHYBA' END,
@@ -103,12 +103,12 @@ checks(ord, kontrola, stav, detail) AS (
     FROM auth.users WHERE email LIKE '%@pmtracker.test'
   UNION ALL
   SELECT 13, 'firma a lidé',
-         CASE WHEN (SELECT count(*) FROM profiles WHERE role = 'admin') = 0 THEN 'pozor' ELSE 'ok' END,
-         'firem: ' || (SELECT count(*) FROM companies)
-           || ', admin: ' || (SELECT count(*) FROM profiles WHERE role = 'admin')
-           || ', manager: ' || (SELECT count(*) FROM profiles WHERE role = 'manager')
-           || ', member: ' || (SELECT count(*) FROM profiles WHERE role = 'member')
-           || ', zakázek: ' || (SELECT count(*) FROM jobs)
-           || ', záznamů času: ' || (SELECT count(*) FROM time_entries)
+         CASE WHEN (SELECT count(*) FROM public.profiles WHERE role = 'admin') = 0 THEN 'pozor' ELSE 'ok' END,
+         'firem: ' || (SELECT count(*) FROM public.companies)
+           || ', admin: ' || (SELECT count(*) FROM public.profiles WHERE role = 'admin')
+           || ', manager: ' || (SELECT count(*) FROM public.profiles WHERE role = 'manager')
+           || ', member: ' || (SELECT count(*) FROM public.profiles WHERE role = 'member')
+           || ', zakázek: ' || (SELECT count(*) FROM public.jobs)
+           || ', záznamů času: ' || (SELECT count(*) FROM public.time_entries)
 )
 SELECT kontrola, stav, detail FROM checks ORDER BY ord;

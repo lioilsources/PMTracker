@@ -109,3 +109,173 @@ jobs:
           after=$(state); echo "after:   $after"
           test "$before" = "$after"
           test "$(psql "$DB_URL" -At -c "SELECT count(*) FROM cron.job WHERE jobname = 'pmtracker-auto-stop'")" = 1
+
+  # docs/pilot-backend.md, "Sdílený projekt": PMTracker in its own schema of a
+  # project that belongs to another app. public stays empty here, as it would
+  # be someone else's.
+  shared-schema:
+    name: Shared project (schema pmtracker)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.117.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/schemabundle/go.mod
+          cache: false
+
+      - name: Tool tests (tools/schemabundle)
+        working-directory: tools/schemabundle
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+
+      # In a hosted project this is Project Settings, Data API, Exposed schemas.
+      - name: Expose the schema in the local API
+        run: |
+          sed -i 's/^schemas = \["public", "graphql_public"\]/schemas = ["public", "graphql_public", "pmtracker"]/' supabase/config.toml
+          grep -q '^schemas = \["public", "graphql_public", "pmtracker"\]' supabase/config.toml
+
+      - name: Start local Supabase (applies migrations to public)
+        run: supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Generate the bundle from the migrated public schema
+        run: |
+          supabase db dump --local --schema public -f "$RUNNER_TEMP/public.sql"
+          (cd tools/schemabundle && go run . bundle -schema pmtracker -migrations ../../supabase/migrations \
+             < "$RUNNER_TEMP/public.sql" > "$RUNNER_TEMP/pmtracker.sql")
+          wc -l "$RUNNER_TEMP/public.sql" "$RUNNER_TEMP/pmtracker.sql"
+
+      - name: Upload the generated bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-schema
+          path: |
+            ${{ runner.temp }}/public.sql
+            ${{ runner.temp }}/pmtracker.sql
+          if-no-files-found: warn
+
+      - name: Install the bundle
+        run: |
+          supabase status -o env > "$RUNNER_TEMP/status.env"
+          . "$RUNNER_TEMP/status.env"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$RUNNER_TEMP/pmtracker.sql"
+          # A second run must refuse and change nothing.
+          if psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$RUNNER_TEMP/pmtracker.sql" 2> "$RUNNER_TEMP/second.txt"; then
+            echo "::error::the bundle installed twice"; exit 1
+          fi
+          grep -q 'schema pmtracker already exists' "$RUNNER_TEMP/second.txt"
+
+      - name: The schema holds exactly what public holds
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          for s in public pmtracker; do
+            psql "$DB_URL" -At -v ON_ERROR_STOP=1 -v schema=$s -f supabase/shared/catalog.sql \
+              | sed -E 's/\b(public|pmtracker)\b/@/g' > "$RUNNER_TEMP/catalog-$s.txt"
+          done
+          wc -l "$RUNNER_TEMP"/catalog-*.txt
+          test "$(wc -l < "$RUNNER_TEMP/catalog-public.txt")" -gt 100
+          diff -u "$RUNNER_TEMP/catalog-public.txt" "$RUNNER_TEMP/catalog-pmtracker.txt"
+
+      - name: Nobody gets in without signing in
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          test "$(psql "$DB_URL" -At -c "
+            SELECT (SELECT count(*) FROM information_schema.role_table_grants
+                     WHERE table_schema = 'pmtracker' AND grantee IN ('anon', 'PUBLIC'))
+                 + (SELECT count(*) FROM pg_proc
+                     WHERE pronamespace = 'pmtracker'::regnamespace AND has_function_privilege('anon', oid, 'EXECUTE'))
+                 + has_schema_privilege('anon', 'pmtracker', 'USAGE')::int")" = 0
+          code=$(curl -s -o "$RUNNER_TEMP/anon.json" -w '%{http_code}' \
+            -H "apikey: ${PUBLISHABLE_KEY:-$ANON_KEY}" -H 'Accept-Profile: pmtracker' "$API_URL/rest/v1/companies?select=id")
+          cat "$RUNNER_TEMP/anon.json"; echo " -> $code"
+          test "$code" = 401 -o "$code" = 403
+
+      - name: Write .env for the schema
+        run: |
+          set -a; . "$RUNNER_TEMP/status.env"; set +a
+          {
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_SECRET_KEY=${SECRET_KEY:-$SERVICE_ROLE_KEY}"
+            echo "SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
+            echo "SUPABASE_SCHEMA=pmtracker"
+          } > .env
+
+      - name: Company setup, tracking and export through the API of the schema
+        env:
+          REQUIRE_LOCAL_SUPABASE: '1'
+        run: node --env-file=.env --test scripts/setup-company.test.mjs
+
+      - name: The data is in the schema and public is untouched
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          psql "$DB_URL" -At -c "SELECT 'pmtracker: ' || (SELECT count(*) FROM pmtracker.profiles) || ' profiles, public: ' || (SELECT count(*) FROM public.profiles) || ' profiles, ' || (SELECT count(*) FROM public.companies) || ' companies, ' || (SELECT count(*) FROM public.time_entries) || ' entries'" | tee "$RUNNER_TEMP/where.txt"
+          grep -q 'public: 0 profiles, 0 companies, 0 entries' "$RUNNER_TEMP/where.txt"
+          grep -vq '^pmtracker: 0 ' "$RUNNER_TEMP/where.txt"
+
+      - name: Checks pointed at the schema pass
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          for f in pilot_backend pilot_days; do
+            (cd tools/schemabundle && go run . rewrite -schema pmtracker < ../../supabase/checks/$f.sql) > "$RUNNER_TEMP/$f.sql"
+          done
+          supabase db query --local -f "$RUNNER_TEMP/pilot_backend.sql" | tee "$RUNNER_TEMP/check.txt"
+          grep -q 'auto-stop je naplánovaný' "$RUNNER_TEMP/check.txt"
+          if grep -q 'CHYBA' "$RUNNER_TEMP/check.txt"; then
+            echo "::error::pilot_backend.sql reports CHYBA for the schema"; exit 1
+          fi
+          supabase db query --local -o csv -f "$RUNNER_TEMP/pilot_days.sql" | head -5
+
+      - name: Auto-stop of the schema runs next to the one of public
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          psql "$DB_URL" -At -c "SELECT jobname || ' -> ' || command FROM cron.job ORDER BY jobname" | tee "$RUNNER_TEMP/cron.txt"
+          grep -q '^pmtracker-auto-stop -> SELECT public.auto_stop_forgotten_entries()' "$RUNNER_TEMP/cron.txt"
+          grep -q '^pmtracker-auto-stop-pmtracker -> SELECT "pmtracker".auto_stop_forgotten_entries()' "$RUNNER_TEMP/cron.txt"
+          # A timer forgotten for 13 hours is stopped by the function of the schema.
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -c "
+            INSERT INTO pmtracker.time_entries (company_id, job_id, member_id, started_at, within_geofence)
+            SELECT j.company_id, a.job_id, a.member_id, NOW() - INTERVAL '13 hours', TRUE
+              FROM pmtracker.job_assignments a JOIN pmtracker.jobs j ON j.id = a.job_id
+             WHERE NOT EXISTS (SELECT 1 FROM pmtracker.time_entries t WHERE t.member_id = a.member_id AND t.stopped_at IS NULL)
+             ORDER BY a.assigned_at, a.id LIMIT 1;
+            SELECT pmtracker.auto_stop_forgotten_entries();"
+          test "$(psql "$DB_URL" -At -c "SELECT count(*) FROM pmtracker.time_entries WHERE auto_stopped")" -ge 1
+          test "$(psql "$DB_URL" -At -c "SELECT count(*) FROM pmtracker.time_entries WHERE stopped_at IS NULL AND started_at < NOW() - INTERVAL '12 hours'")" = 0
+
+      - name: A later migration applies to the schema (tools/schemabundle migration)
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          # Re-apply the newest migration: it is written to be repeatable.
+          newest=$(ls supabase/migrations/*.sql | tail -1)
+          (cd tools/schemabundle && go run . migration -schema pmtracker "../../$newest") > "$RUNNER_TEMP/step.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$RUNNER_TEMP/step.sql"
+          for s in public pmtracker; do
+            psql "$DB_URL" -At -v ON_ERROR_STOP=1 -v schema=$s -f supabase/shared/catalog.sql \
+              | sed -E 's/\b(public|pmtracker)\b/@/g' > "$RUNNER_TEMP/catalog2-$s.txt"
+          done
+          diff -u "$RUNNER_TEMP/catalog2-public.txt" "$RUNNER_TEMP/catalog2-pmtracker.txt"
+
+      # Everything above ran with the freshly generated bundle; the one in the
+      # repo, which is what gets installed in a real project, must be the same.
+      - name: The committed bundle matches the migrations
+        run: |
+          if ! diff -u supabase/shared/pmtracker.sql "$RUNNER_TEMP/pmtracker.sql"; then
+            echo "::error::supabase/shared/pmtracker.sql is out of date. Download the artifact 'shared-schema' of this run and commit its pmtracker.sql."
+            exit 1
+          fi

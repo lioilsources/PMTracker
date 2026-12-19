@@ -10,6 +10,11 @@ Future<void> main() async {
   await Supabase.initialize(
     url: const String.fromEnvironment('SUPABASE_URL'),
     publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+    // public unless the backend lives in its own schema of a shared project
+    // (docs/pilot-backend.md, "Sdílený projekt").
+    postgrestOptions: const PostgrestClientOptions(
+      schema: String.fromEnvironment('SUPABASE_SCHEMA', defaultValue: 'public'),
+    ),
   );
 
   runApp(const ProviderScope(child: PMTrackerApp()));
