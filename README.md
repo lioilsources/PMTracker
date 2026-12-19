@@ -55,7 +55,7 @@ flutter run \
 
 ## Geofencing
 
-Souřadnice uživatele se odesílají pouze při start/stop trackingu.
+Souřadnice uživatele se odesílají pouze při zahájení měření.
 Server (PostgreSQL/PostGIS) ověří `ST_DWithin` a souřadnice zahodí.
 Výsledek (`within_geofence BOOLEAN`) se uloží do `time_entries`.
 Při override mimo geofence se zapíše audit log.
@@ -77,8 +77,8 @@ HR products with no link to a specific job.
 
 ### Solution
 
-A Flutter app (iOS + Android) on Supabase. Coordinates are transmitted **only on
-start/stop**. The server (PostgreSQL + PostGIS) verifies with `ST_DWithin` that
+A Flutter app (iOS + Android) on Supabase. Coordinates are transmitted **only when
+a timer is started**. The server (PostgreSQL + PostGIS) verifies with `ST_DWithin` that
 the point falls inside the job's geofence, stores only the boolean
 `within_geofence` — and **discards the coordinates**. Work outside the geofence
 can be permitted with an override, which is written to an audit log. The
@@ -127,7 +127,7 @@ zakázku.
 ### Řešení
 
 Flutter aplikace (iOS + Android) nad Supabase. Souřadnice se odesílají **pouze
-při stisku start/stop**. Server (PostgreSQL + PostGIS) ověří přes `ST_DWithin`,
+při zahájení měření**. Server (PostgreSQL + PostGIS) ověří přes `ST_DWithin`,
 že bod leží v geofence zakázky, uloží jen booleovský výsledek `within_geofence`
 — a **souřadnice zahodí**. Práce mimo geofence jde povolit s override, který se
 zapíše do audit logu. Role member / manager / admin jsou vynucené na úrovni

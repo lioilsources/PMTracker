@@ -19,6 +19,10 @@ void main() {
     expect(retries, 1);
   });
 
+  test('stopping a timer sends no location', () {
+    expect(stopTrackingParams('e1'), {'p_entry_id': 'e1'});
+  });
+
   group('ActiveEntry.fromMap', () {
     test('načte řádek z get_active_entry', () {
       final entry = ActiveEntry.fromMap({
