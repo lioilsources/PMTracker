@@ -73,14 +73,14 @@ func bundle(t *testing.T) string {
 func TestBundleMovesEverythingToTheSchema(t *testing.T) {
 	out := bundle(t)
 	for _, want := range []string{
-		`CREATE SCHEMA "pmtracker";`,
+		`$CREATE SCHEMA "pmtracker"$`,
 		`CREATE TYPE "pmtracker"."user_role" AS ENUM`,
 		`CREATE TABLE IF NOT EXISTS "pmtracker"."jobs"`,
 		`SET "search_path" TO 'pmtracker', 'extensions'`,
 		`USING ("pmtracker"."is_admin"())`,
 		`"extensions"."geography"(Point,4326)`,
-		`GRANT ALL ON TABLE "pmtracker"."jobs" TO "authenticated";`,
-		`REVOKE ALL ON FUNCTION "pmtracker"."is_admin"() FROM PUBLIC;`,
+		`GRANT ALL ON TABLE "pmtracker"."jobs" TO "authenticated"$`,
+		`REVOKE ALL ON FUNCTION "pmtracker"."is_admin"() FROM PUBLIC$`,
 		`migrations up to 20261218020000`,
 	} {
 		if !strings.Contains(out, want) {
@@ -95,15 +95,15 @@ func TestBundleMovesEverythingToTheSchema(t *testing.T) {
 func TestBundleGivesAnonNothing(t *testing.T) {
 	out := bundle(t)
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "GRANT") && strings.Contains(line, "anon") {
+		if strings.Contains(line, "GRANT") && strings.Contains(line, "anon") {
 			t.Errorf("grant to anon survived: %s", line)
 		}
 	}
 	for _, want := range []string{
-		`REVOKE ALL ON SCHEMA "pmtracker" FROM PUBLIC, anon;`,
-		`GRANT USAGE ON SCHEMA "pmtracker" TO authenticated, service_role;`,
-		`REVOKE ALL ON ALL TABLES IN SCHEMA "pmtracker" FROM PUBLIC, anon;`,
-		`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA "pmtracker" FROM PUBLIC, anon;`,
+		`REVOKE ALL ON SCHEMA "pmtracker" FROM PUBLIC, anon$`,
+		`GRANT USAGE ON SCHEMA "pmtracker" TO authenticated, service_role$`,
+		`REVOKE ALL ON ALL TABLES IN SCHEMA "pmtracker" FROM PUBLIC, anon$`,
+		`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA "pmtracker" FROM PUBLIC, anon$`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("bundle lacks %q", want)
@@ -116,14 +116,18 @@ func TestBundleLeavesTheRestOfTheProjectAlone(t *testing.T) {
 	for _, banned := range []string{
 		"DROP ", "PUBLICATION", "ALTER DEFAULT PRIVILEGES", "RESET ALL", `\restrict`, `\unrestrict`,
 		"ALTER SCHEMA", "CREATE SCHEMA IF NOT EXISTS", "auth.users ", "CREATE EXTENSION IF NOT EXISTS pg_cron",
+		"BEGIN;", "COMMIT",
 	} {
 		if strings.Contains(out, banned) {
 			t.Errorf("bundle contains %q", banned)
 		}
 	}
 	// Session settings of the dump must not outlive the transaction.
+	if strings.Contains(out, "$SET ") && !strings.Contains(out, "$SET LOCAL statement_timeout = 0$") {
+		t.Error("a setting of the dump is session-wide")
+	}
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "SET ") && !strings.HasPrefix(line, "SET LOCAL ") {
+		if strings.Contains(line, "$SET ") && !strings.Contains(line, "$SET LOCAL ") {
 			t.Errorf("session-wide setting: %s", line)
 		}
 	}
@@ -132,19 +136,53 @@ func TestBundleLeavesTheRestOfTheProjectAlone(t *testing.T) {
 	}
 }
 
-func TestBundleIsOneGuardedTransaction(t *testing.T) {
+func TestBundleIsOneGuardedStatement(t *testing.T) {
 	out := bundle(t)
-	if strings.Count(out, "\nBEGIN;\n") != 1 || !strings.HasSuffix(out, "COMMIT;\n") {
-		t.Error("the bundle is not a single BEGIN … COMMIT")
+	// One DO block: supabase db query takes a single statement, and a single
+	// statement is atomic.
+	sts := SplitStatements(out)
+	if len(sts) != 1 || !strings.HasPrefix(sts[0], "DO $schemabundle$") {
+		t.Fatalf("the bundle is %d statements, want one DO block", len(sts))
 	}
 	guard := strings.Index(out, "schema pmtracker already exists")
-	create := strings.Index(out, `CREATE SCHEMA "pmtracker";`)
-	if guard < 0 || create < 0 || guard > create {
-		t.Error("the already-exists guard does not come before CREATE SCHEMA")
+	create := strings.Index(out, `CREATE SCHEMA "pmtracker"`)
+	loop := strings.Index(out, "FOREACH stmt IN ARRAY")
+	if guard < 0 || create < 0 || guard > loop || loop > create {
+		t.Error("the already-exists guard does not come before the statements")
 	}
-	for _, want := range []string{"pg_cron is not enabled", "PMTracker expects it in extensions"} {
+	for _, want := range []string{"pg_cron is not enabled", "PMTracker expects it in extensions", "EXECUTE stmt;"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("guard lacks %q", want)
+			t.Errorf("bundle lacks %q", want)
+		}
+	}
+	// The function body travels whole, inside its own quoting.
+	if !strings.Contains(out, "AS $$\n  SELECT EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin');\n$$$s") {
+		t.Error("a function body was cut at its inner semicolon")
+	}
+}
+
+func TestSplitStatements(t *testing.T) {
+	in := `-- a comment; with a semicolon
+SELECT 'a;b', "c;d" FROM t; /* block; comment */
+CREATE FUNCTION f() RETURNS text LANGUAGE sql AS $body$ SELECT ';'; -- kept
+$body$;
+SELECT 'it''s; fine';
+
+  ;
+SELECT $$x;y$$`
+	got := SplitStatements(in)
+	want := []string{
+		`SELECT 'a;b', "c;d" FROM t`,
+		"CREATE FUNCTION f() RETURNS text LANGUAGE sql AS $body$ SELECT ';'; -- kept\n$body$",
+		`SELECT 'it''s; fine'`,
+		`SELECT $$x;y$$`,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d statements: %q", len(got), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("statement %d:\n got %q\nwant %q", i, got[i], want[i])
 		}
 	}
 }
@@ -154,7 +192,7 @@ func TestBundleSchedulesItsOwnCronJob(t *testing.T) {
 	if !strings.Contains(out, "'pmtracker-auto-stop-pmtracker'") {
 		t.Error("the cron job must not share its name with the job of public")
 	}
-	if !strings.Contains(out, `SELECT "pmtracker".auto_stop_forgotten_entries()`) {
+	if !strings.Contains(out, `'SELECT "pmtracker".auto_stop_forgotten_entries()'`) {
 		t.Error("the cron job does not call the function of the schema")
 	}
 }
@@ -193,12 +231,13 @@ SELECT cron.schedule('pmtracker-auto-stop', '*/5 * * * *', $$SELECT public.auto_
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`SET LOCAL search_path = "pmtracker", extensions;`,
+		`$SET LOCAL search_path = "pmtracker", extensions$`,
+		"schema pmtracker does not exist",
 		"SET search_path = pmtracker, extensions AS",
 		"'pmtracker-auto-stop-pmtracker'",
 		"SELECT pmtracker.auto_stop_forgotten_entries()",
 		"migrations up to 20270101000000",
-		`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA "pmtracker" FROM PUBLIC, anon;`,
+		`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA "pmtracker" FROM PUBLIC, anon$`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("migration lacks %q in:\n%s", want, out)

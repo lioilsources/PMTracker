@@ -17,7 +17,8 @@ flutter analyze --no-fatal-infos && flutter test           # gate, stejně jako 
 
 ## Mapa
 - `app/` — Flutter appka; `lib/core` (router, theme, Supabase klient), `lib/features` (auth, tracking, jobs, roster, reports, admin), `lib/shared`.
-- `supabase/` — migrace, pgTAP testy (`tests/`), `checks/pilot_backend.sql` (kontrola nasazeného backendu, jen čte), `seed.sql`, `config.toml`.
+- `supabase/` — migrace, pgTAP testy (`tests/`), `checks/pilot_backend.sql` (kontrola nasazeného backendu, jen čte), `seed.sql`, `config.toml`, `shared/pmtracker.sql` (generovaná instalace do schématu `pmtracker` sdíleného projektu).
+- `tools/schemabundle/` — Go nástroj, který `shared/pmtracker.sql` vyrábí a přepisuje dotazy a migrace na jiné schéma.
 - `scripts/` — spouštění, build APK, `setup-company.mjs` (firma z CSV, šablony v `scripts/templates/`).
 - `docs/` — `DECISIONS.md` (architektonická rozhodnutí), `PLAN.md` (fáze POC → MVP → PM), `pilot-backend.md` (projekt Supabase pro pilot), `pilot-runbook.md` (postup pilotu), `pilot-informace-pro-zamestnance.md` (návrh pro právníka), `release.md` (buildy pro testery, odchylky od golden workflowů); `index.html`, `privacy.html`, `support.html` jdou na GitHub Pages.
 - `.github/workflows/` — CI, Backend (lokální Supabase) a release workflowy (golden z `Distribution` s odchylkami, viz `docs/release.md`).
@@ -28,6 +29,7 @@ flutter analyze --no-fatal-infos && flutter test           # gate, stejně jako 
 - Žádné syrové souřadnice v DB: server spočte `ST_DWithin`, uloží `within_geofence` a souřadnice zahodí.
 - Role member / manager / admin vynucuje databáze (RLS), ne appka.
 - `SUPABASE_SECRET_KEY` obchází RLS: jen pro `scripts/setup-company.mjs`, nikdy do appky.
+- `supabase/shared/pmtracker.sql` se needituje ručně; CI ho porovnává s migracemi. Proti sdílenému projektu se nepouští `supabase db push`.
 - Nasazená migrace se nemění; oprava je nová migrace. `supabase config push` se nepouští (viz `docs/pilot-backend.md`).
 
 ## Kam dál
