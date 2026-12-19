@@ -144,12 +144,6 @@ jobs:
           go vet ./...
           go test ./...
 
-      # In a hosted project this is Project Settings, Data API, Exposed schemas.
-      - name: Expose the schema in the local API
-        run: |
-          sed -i 's/^schemas = \["public", "graphql_public"\]/schemas = ["public", "graphql_public", "pmtracker"]/' supabase/config.toml
-          grep -q '^schemas = \["public", "graphql_public", "pmtracker"\]' supabase/config.toml
-
       - name: Start local Supabase (applies migrations to public)
         run: supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
@@ -174,12 +168,27 @@ jobs:
         run: |
           supabase status -o env > "$RUNNER_TEMP/status.env"
           . "$RUNNER_TEMP/status.env"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$RUNNER_TEMP/pmtracker.sql"
+          # Through the CLI, as docs/pilot-backend.md does it for a hosted project.
+          supabase db query --local -f "$RUNNER_TEMP/pmtracker.sql"
+          test "$(psql "$DB_URL" -At -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'pmtracker'")" -ge 5
           # A second run must refuse and change nothing.
-          if psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$RUNNER_TEMP/pmtracker.sql" 2> "$RUNNER_TEMP/second.txt"; then
+          if supabase db query --local -f "$RUNNER_TEMP/pmtracker.sql" > "$RUNNER_TEMP/second.txt" 2>&1; then
             echo "::error::the bundle installed twice"; exit 1
           fi
+          cat "$RUNNER_TEMP/second.txt"
           grep -q 'schema pmtracker already exists' "$RUNNER_TEMP/second.txt"
+
+      # In a hosted project this is Project Settings, Data API, Exposed schemas.
+      # The order matters there too: an exposed schema that does not exist yet
+      # takes the whole API of the project down (PostgREST cannot load its
+      # schema cache), so the schema is installed first.
+      - name: Expose the schema in the local API
+        run: |
+          supabase stop
+          sed -i 's/^schemas = \["public", "graphql_public"\]/schemas = ["public", "graphql_public", "pmtracker"]/' supabase/config.toml
+          grep -q '^schemas = \["public", "graphql_public", "pmtracker"\]' supabase/config.toml
+          supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          supabase status -o env > "$RUNNER_TEMP/status.env"
 
       - name: The schema holds exactly what public holds
         run: |
