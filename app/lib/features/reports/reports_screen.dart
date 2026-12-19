@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
+import '../../core/user_message.dart';
 import '../../shared/widgets/error_view.dart';
+import 'timesheet_csv.dart';
+import 'timesheet_share.dart';
 
 part 'reports_screen.g.dart';
 
@@ -33,6 +36,36 @@ class ReportsScreen extends ConsumerStatefulWidget {
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   DateTime _from = DateTime.now().subtract(const Duration(days: 30));
   DateTime _to = DateTime.now();
+  bool _exporting = false;
+
+  Future<void> _export(BuildContext buttonContext) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final box = buttonContext.findRenderObject() as RenderBox?;
+    final origin =
+        box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+
+    setState(() => _exporting = true);
+    try {
+      final entries = await ref.read(timesheetLoaderProvider)(_from, _to);
+      if (entries.isEmpty) {
+        messenger.showSnackBar(const SnackBar(
+            content: Text('V tomto období nejsou žádné záznamy.')));
+        return;
+      }
+      await ref.read(csvSharerProvider)(
+        timesheetFileName(_from, _to, prefix: 'vykaz'),
+        buildTimesheetCsv(entries, labels: czechTimesheetLabels),
+        origin: origin,
+      );
+    } on Exception catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(userMessage(e,
+              offline: 'Nejste připojeni k internetu. '
+                  'Export se nepovedl, zkuste to znovu se signálem.'))));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   Future<void> _pickDateRange() async {
     final range = await showDateRangePicker(
@@ -68,7 +101,20 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.date_range),
+            tooltip: 'Změnit období',
             onPressed: _pickDateRange,
+          ),
+          Builder(
+            builder: (buttonContext) => IconButton(
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.ios_share),
+              tooltip: 'Exportovat CSV',
+              onPressed: _exporting ? null : () => _export(buttonContext),
+            ),
           ),
         ],
       ),

@@ -24,6 +24,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_svg: ^2.0.17
   intl: ^0.20.2
+  share_plus: ^13.0.0
   # PowerSync (offline sync)
   powersync: ^1.12.1
 
