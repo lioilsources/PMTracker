@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:geolocator/geolocator.dart';
+
+import '../../core/user_message.dart';
 
 part 'tracking_provider.g.dart';
 
@@ -64,24 +68,32 @@ class TrackingNotifier extends _$TrackingNotifier {
   Future<Position> _getPosition() async {
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      throw Exception('Lokalizační služby jsou vypnuté');
+      throw const UserFacingException(
+          'Poloha je v telefonu vypnutá. Zapněte ji a zkuste to znovu.');
     }
 
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied) {
-        throw Exception('Přístup k poloze odmítnut');
+        throw const UserFacingException(
+            'Bez přístupu k poloze nejde měření zahájit ani ukončit.');
       }
     }
     if (permission == LocationPermission.deniedForever) {
-      throw Exception(
-          'Přístup k poloze trvale odmítnut — povolte v nastavení');
+      throw const UserFacingException(
+          'Přístup k poloze je zakázaný. Povolte ho v nastavení telefonu.');
     }
 
-    return Geolocator.getCurrentPosition(
-        locationSettings:
-            const LocationSettings(accuracy: LocationAccuracy.best));
+    // Indoors a fix may never come; without a limit the button looks dead.
+    try {
+      return await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.best,
+              timeLimit: Duration(seconds: 20)));
+    } on TimeoutException {
+      throw const UserFacingException(locationTimeoutMessage);
+    }
   }
 }
 

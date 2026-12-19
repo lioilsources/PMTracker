@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/user_message.dart';
 import '../auth/auth_provider.dart';
 import 'tracking_provider.dart';
 import '../../shared/widgets/error_view.dart';
@@ -37,8 +38,17 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   }
 
   Future<void> _showJobPicker(BuildContext context) async {
-    final jobs = await ref.read(myAssignedJobsProvider.future);
-    if (!mounted) return;
+    final List<Map<String, dynamic>> jobs;
+    try {
+      jobs = await ref.read(myAssignedJobsProvider.future);
+    } on Exception catch (e) {
+      ref.invalidate(myAssignedJobsProvider);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(userMessage(e, offline: offlineStartMessage))));
+      return;
+    }
+    if (!context.mounted) return;
     if (jobs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -63,12 +73,11 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
           .startTracking(jobId, overrideReason: overrideReason);
     } on Exception catch (e) {
       if (!mounted) return;
-      final msg = e.toString();
-      if (msg.contains('Outside geofence')) {
+      if (e.toString().contains('Outside geofence')) {
         _showOverrideDialog(jobId);
       } else {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(msg)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(userMessage(e, offline: offlineStartMessage))));
       }
     }
   }
@@ -134,7 +143,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       body: entryAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView(
-            error: e.toString(),
+            error: userMessage(e, offline: offlineLoadMessage),
             onRetry: () => ref.invalidate(trackingProvider)),
         data: (entry) {
           final isTracking = entry != null;
@@ -254,9 +263,11 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                                     .read(trackingProvider.notifier)
                                     .stopTracking();
                               } on Exception catch (e) {
-                                if (mounted) {
+                                if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(e.toString())));
+                                      SnackBar(
+                                          content: Text(userMessage(e,
+                                              offline: offlineStopMessage))));
                                 }
                               }
                             }
