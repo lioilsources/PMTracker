@@ -267,16 +267,24 @@ chyba by mířila na ostrou hru. Rozhoduje vlastník účtu.
 1. **Záloha před zásahem** (jen schéma, pro jistotu):
 
    ```bash
+   supabase link --project-ref <ref sdíleného projektu>
    supabase db dump --linked --schema public -f run/backup/pred-pmtracker-$(date +%F).sql
    ```
+
+   `supabase link` přepne checkout na sdílený projekt; `db dump` jinak cíl
+   zvolit neumí.
 
 2. **Instalace schématu.** Jedna transakce: buď se nainstaluje všechno, nebo
    se nezmění nic. Když schéma `pmtracker` už existuje, skončí chybou.
 
    ```bash
-   supabase link --project-ref <ref sdíleného projektu>
-   supabase db query --linked -f supabase/shared/pmtracker.sql
+   supabase db query --linked --project-ref <ref sdíleného projektu> -f supabase/shared/pmtracker.sql
    ```
+
+   Soubor je jeden příkaz (`DO` blok), protože `supabase db query` víc příkazů
+   v souboru nevezme. `--project-ref` nechá tenhle checkout napojený tam, kde
+   byl. V CI se takhle instaluje do lokální databáze; proti hostovanému
+   projektu jde dotaz přes Management API a zkoušený není.
 
 3. **Vystavení v API.** V dashboardu: Project Settings → Data API → Exposed
    schemas, přidat `pmtracker`. **Až po kroku 2.** Vystavené schéma, které
@@ -289,7 +297,7 @@ chyba by mířila na ostrou hru. Rozhoduje vlastník účtu.
    ```bash
    mkdir -p run
    (cd tools/schemabundle && go run . rewrite < ../../supabase/checks/pilot_backend.sql) > run/check-pmtracker.sql
-   supabase db query --linked -f run/check-pmtracker.sql
+   supabase db query --linked --project-ref <ref sdíleného projektu> -f run/check-pmtracker.sql
    ```
 
    Ve sdíleném projektu neplatí dva řádky: „migrace“ ukazuje historii druhé
@@ -335,7 +343,7 @@ Nová migrace v `supabase/migrations/` se do schématu dostane takto:
 
 ```bash
 (cd tools/schemabundle && go run . migration ../../supabase/migrations/<soubor>.sql) > run/krok.sql
-supabase db query --linked -f run/krok.sql
+supabase db query --linked --project-ref <ref sdíleného projektu> -f run/krok.sql
 ```
 
 Soubor `supabase/shared/pmtracker.sql` je generovaný a ručně se needituje. CI
