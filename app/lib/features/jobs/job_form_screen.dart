@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../auth/auth_provider.dart';
+import 'job_location.dart';
 import 'jobs_screen.dart';
 
 class JobFormScreen extends ConsumerStatefulWidget {
@@ -46,6 +47,11 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
     _geofenceCtrl.text = job['geofence_radius_m']?.toString() ?? '200';
     _hoursCtrl.text = job['estimated_hours']?.toString() ?? '';
     _status = job['status'] ?? 'active';
+    final place = parseJobLocation(job['location']);
+    if (place != null) {
+      _latCtrl.text = place.lat.toString();
+      _lonCtrl.text = place.lon.toString();
+    }
     setState(() => _loading = false);
   }
 
@@ -67,6 +73,12 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    final pairError = validateCoordinatePair(_latCtrl.text, _lonCtrl.text);
+    if (pairError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(pairError)));
+      return;
+    }
     setState(() => _loading = true);
 
     final profile = await ref.read(currentProfileProvider.future);
@@ -86,6 +98,7 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
           ? null
           : double.tryParse(_hoursCtrl.text),
       'status': _status,
+      'location': jobLocationValue(_latCtrl.text, _lonCtrl.text),
     };
 
     try {
@@ -156,6 +169,7 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
                           controller: _latCtrl,
                           decoration: const InputDecoration(
                               labelText: 'Zeměpisná šířka (lat)'),
+                          validator: validateLatitude,
                           keyboardType:
                               const TextInputType.numberWithOptions(
                                   decimal: true, signed: true),
@@ -167,12 +181,18 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
                           controller: _lonCtrl,
                           decoration: const InputDecoration(
                               labelText: 'Zeměpisná délka (lon)'),
+                          validator: validateLongitude,
                           keyboardType:
                               const TextInputType.numberWithOptions(
                                   decimal: true, signed: true),
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Bez souřadnic server neověřuje, jestli jsou lidé na místě.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
