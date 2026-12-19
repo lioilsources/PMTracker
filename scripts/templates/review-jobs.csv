@@ -1,0 +1,2 @@
+code;name;manager_email;address;lat;lon;geofence_radius_m;estimated_hours;description
+DEMO;Demo job (no location check);app.review@pmtracker-demo.test;;;;;;Job without a place, the timer starts from anywhere
