@@ -80,8 +80,8 @@ O polohu na pozadí nežádá.
 
 Text, který iOS ukáže u žádosti o oprávnění (`app/ios/Runner/Info.plist`):
 
-> PMTracker ověřuje, že jste na místě zakázky, když spouštíte a ukončujete
-> měření času. Poloha se nikam neukládá — ukládá se jen výsledek ověření.
+> PMTracker ověřuje, že jste na místě zakázky, když zahajujete měření času.
+> Poloha se nikam neukládá, ukládá se jen výsledek ověření.
 
 Poznámka pro App Review a Beta App Review (pole Notes):
 
@@ -90,7 +90,7 @@ Poznámka pro App Review a Beta App Review (pole Notes):
 > Use the demo account below.
 >
 > Location is requested "While Using the App" only. It is read once when the
-> user taps Start or Stop. The server compares it with the job site radius
+> user taps Start; stopping a timer reads no location. The server compares it with the job site radius
 > and stores only the result (on site / off site). Coordinates are not
 > stored and there is no background location.
 >

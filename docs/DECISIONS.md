@@ -10,6 +10,8 @@ get_my_company_id() helper zajišťuje izolaci. SaaS switch = přidání billing
 
 ### D3: Geofence ověření jen při start/stop
 GDPR model: žádné syrové souřadnice v DB. Server vypočítá ST_DWithin a zahodí coords.
+Upřesnění 19. 12. 2026: ověřuje se jen při zahájení. Při ukončení appka polohu
+nezjišťuje ani neposílá (server ji nikdy nepoužil); méně údajů, žádná ztráta.
 
 ### D4: PowerSync připraven ale nevyžaduje účet pro lokální dev
 V MVP se používá přímý Supabase klient. PowerSync connector je připraven v core/sync/.

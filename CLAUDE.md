@@ -2,7 +2,8 @@
 
 ## Účel
 Firemní time tracker (Flutter iOS + Android) nad Supabase. Poloha se ověřuje
-geofencem na serveru jen při start/stop a souřadnice se neukládají.
+geofencem na serveru jen při zahájení měření a souřadnice se neukládají.
+Při ukončení appka polohu nezjišťuje ani neposílá.
 
 ## Build a test
 ```
