@@ -237,6 +237,26 @@ jobs:
           grep -q 'public: 0 profiles, 0 companies, 0 entries' "$RUNNER_TEMP/where.txt"
           grep -vq '^pmtracker: 0 ' "$RUNNER_TEMP/where.txt"
 
+      # The copy of the data that needs neither Docker nor the database password
+      # (docs/pilot-backend.md, "Zálohy ve sdíleném projektu").
+      - name: export.sql copies the data of the schema
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          (cd tools/schemabundle && go run . rewrite -schema pmtracker < ../../supabase/shared/export.sql) > "$RUNNER_TEMP/export.sql"
+          supabase db query --local -o json -f "$RUNNER_TEMP/export.sql" > "$RUNNER_TEMP/export-raw.json"
+          # The CLI wraps the rows in an envelope when it thinks an agent is reading.
+          jq '(if type == "array" then . else .rows end)[0].doc' "$RUNNER_TEMP/export-raw.json" > "$RUNNER_TEMP/export.json"
+          jq -r '"\(.schema): " + (.tables | to_entries | map("\(.key) \(.value | length)") | join(", ")) + ", auth_users \(.auth_users | length)"' "$RUNNER_TEMP/export.json"
+          want=$(psql "$DB_URL" -At -c "SELECT concat_ws(' ', (SELECT count(*) FROM pmtracker.companies), (SELECT count(*) FROM pmtracker.profiles), (SELECT count(*) FROM pmtracker.jobs), (SELECT count(*) FROM pmtracker.job_assignments), (SELECT count(*) FROM pmtracker.time_entries), (SELECT count(*) FROM pmtracker.profiles))")
+          got=$(jq -r '[.tables.companies, .tables.profiles, .tables.jobs, .tables.job_assignments, .tables.time_entries, .auth_users] | map(length | tostring) | join(" ")' "$RUNNER_TEMP/export.json")
+          echo "database: $want, export: $got"
+          test "$want" = "$got"
+          test "$(jq -r '.tables.profiles | length' "$RUNNER_TEMP/export.json")" -gt 0
+          # Every table of the schema is in the export, and a place survives as text.
+          test "$(jq -c '.all_tables' "$RUNNER_TEMP/export.json")" = "$(jq -c '.tables | keys' "$RUNNER_TEMP/export.json")"
+          jq -e '[.tables.jobs[] | select(.location != null)] | length > 0 and all(.location | startswith("SRID=4326;POINT("))' "$RUNNER_TEMP/export.json"
+          jq -e '.schema == "pmtracker" and (.auth_users | all(.encrypted_password != null))' "$RUNNER_TEMP/export.json"
+
       - name: Checks pointed at the schema pass
         run: |
           . "$RUNNER_TEMP/status.env"
@@ -279,6 +299,21 @@ jobs:
               | sed -E 's/\b(public|pmtracker)\b/@/g' > "$RUNNER_TEMP/catalog2-$s.txt"
           done
           diff -u "$RUNNER_TEMP/catalog2-public.txt" "$RUNNER_TEMP/catalog2-pmtracker.txt"
+
+      # The comparison as one statement, the way it runs against a hosted project
+      # (supabase db query takes one statement and no psql variables).
+      - name: compare.sql agrees with the catalogs and notices a difference
+        run: |
+          . "$RUNNER_TEMP/status.env"
+          supabase db query --local -o csv -f supabase/shared/compare.sql > "$RUNNER_TEMP/compare.txt"
+          head -5 "$RUNNER_TEMP/compare.txt"
+          grep -Eq 'pmtracker: [1-9][0-9]+ řádků, rozdílů: 0"?$' "$RUNNER_TEMP/compare.txt"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -c "CREATE INDEX compare_probe ON pmtracker.audit_log (created_at)"
+          supabase db query --local -o csv -f supabase/shared/compare.sql > "$RUNNER_TEMP/compare-probe.txt"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -c "DROP INDEX pmtracker.compare_probe"
+          cat "$RUNNER_TEMP/compare-probe.txt"
+          grep -Eq 'rozdílů: 1"?$' "$RUNNER_TEMP/compare-probe.txt"
+          grep -q '^jen pmtracker,.*compare_probe' "$RUNNER_TEMP/compare-probe.txt"
 
       # Everything above ran with the freshly generated bundle; the one in the
       # repo, which is what gets installed in a real project, must be the same.
