@@ -18,7 +18,7 @@ flutter analyze --no-fatal-infos && flutter test           # gate, stejně jako 
 
 ## Mapa
 - `app/` — Flutter appka; `lib/core` (router, theme, Supabase klient), `lib/features` (auth, tracking, jobs, roster, reports, admin), `lib/shared`.
-- `supabase/` — migrace, pgTAP testy (`tests/`), `checks/pilot_backend.sql` (kontrola nasazeného backendu, jen čte), `seed.sql`, `config.toml`, `shared/pmtracker.sql` (generovaná instalace do schématu `pmtracker` sdíleného projektu).
+- `supabase/` — migrace, pgTAP testy (`tests/`), `checks/pilot_backend.sql` (kontrola nasazeného backendu, jen čte), `seed.sql`, `config.toml`, `shared/pmtracker.sql` (generovaná instalace do schématu `pmtracker` sdíleného projektu), `shared/compare.sql` a `shared/export.sql` (porovnání obou schémat a kopie dat, každé jedním dotazem pro `supabase db query`).
 - `tools/schemabundle/` — Go nástroj, který `shared/pmtracker.sql` vyrábí a přepisuje dotazy a migrace na jiné schéma.
 - `scripts/` — spouštění, build APK, `setup-company.mjs` (firma z CSV, šablony v `scripts/templates/`).
 - `docs/` — `DECISIONS.md` (architektonická rozhodnutí), `PLAN.md` (fáze POC → MVP → PM), `pilot-backend.md` (projekt Supabase pro pilot), `pilot-runbook.md` (postup pilotu), `pilot-informace-pro-zamestnance.md` (návrh pro právníka), `release.md` (buildy pro testery, odchylky od golden workflowů); `index.html`, `privacy.html`, `support.html` jdou na GitHub Pages.

@@ -224,7 +224,9 @@ jsou společné, tabulky a funkce oddělené.
 Celý postup se zkouší v CI proti lokálnímu Supabase při každém PR (workflow
 **Backend**, job „Shared project (schema pmtracker)“): instalace vedle
 obsazeného `public`, shoda obou schémat, založení firmy, měření a export přes
-API, kontrola, auto-stop. Proti hostovanému projektu zkoušený není.
+API, kontrola, auto-stop. Proti hostovanému projektu proběhly 1. 1. 2027 kroky
+1, 2 a 4 (vývojový projekt PMTrackeru); založení firmy a měření přes API
+schématu tam zkoušené není, dokud schéma není vystavené (krok 3).
 
 ### Který projekt sdílet
 
@@ -246,6 +248,49 @@ odpovídá tarifu Free; tarif sám z CLI vyčíst nejde.
 vypnout registrace a nic cizího v něm neběží. V projektu hry by docházka lidí
 sdílela přihlašování s anonymními hráči a s otevřenou registrací a každá naše
 chyba by mířila na ostrou hru. Rozhoduje vlastník účtu.
+
+**Rozhodnuto 1. 1. 2027: vývojový projekt PMTrackeru, schéma `pmtracker`.**
+Schéma je tam od téhož dne nainstalované. `public` se zkušební firmou zůstává
+vedle něj beze změny (před instalací a po ní se shodoval popis schématu, data
+i účty) a dál ho čtou buildy bez `SUPABASE_SCHEMA`.
+
+### Stav projektu a co z něj plyne pro pilot
+
+Měřeno 1. 1. 2027 jen čtením (`supabase projects list`, `supabase backups
+list`, dotazy přes `supabase db query --linked`):
+
+| | Stav | Limit nebo pravidlo tarifu Free |
+|---|---|---|
+| Projekt | běží (`ACTIVE_HEALTHY`), Postgres 17.6 | při nízké aktivitě během 7 dní ho Supabase může pozastavit; obnovuje se tlačítkem v dashboardu |
+| Velikost databáze | 37 MB | 500 MB; při překročení může Supabase službu omezit (odpovědi 402) |
+| Automatické zálohy | žádné, bez PITR | denní zálohy má až tarif Pro (7 dní zpět) |
+| Data | `public`: 1 firma, 6 účtů, 2 zakázky, 1 záznam; `pmtracker`: prázdné | |
+| Úlohy pg_cron | dvě, každých 5 minut, žádný neúspěšný běh | `cron.job_run_details` roste asi o 3 MB za měsíc a nic ji nepromazává |
+
+Tarif z CLI vyčíst nejde; chybějící zálohy odpovídají Free. Pravidla jsou
+z dokumentace Supabase (*Production Checklist*, *Database Backups*, *Database
+size*, *Billing*), stav k 1. 1. 2027.
+
+Co to znamená pro pilot (jedna parta do 10 lidí, 4 týdny):
+
+- **Místo nehrozí.** Deset lidí za čtyři týdny jsou stovky řádků.
+- **Pozastavení** během pilotu nehrozí, lidé se hlásí denně. Hrozí před
+  začátkem a po konci, kdy appku nikdo neotvírá; jestli se běh pg_cronu počítá
+  jako aktivita, ověřené není. Pozastavený projekt neodpovídá, dokud ho vlastník
+  účtu v dashboardu neobnoví.
+- **Zálohy jsou jen ty, které si uděláme.** Mzdy se v pilotu počítají z ručního
+  výkazu, ztráta dat by tedy nikoho nepřipravila o peníze, ale zmařila by
+  srovnání, kvůli kterému pilot běží.
+
+Dvě cesty, rozhoduje vlastník účtu:
+
+1. **Tarif Pro po dobu pilotu.** Denní zálohy a žádné pozastavení bez další
+   práce. Tarif platí pro celou organizaci, tedy i pro projekt hry; cena podle
+   ceníku Supabase.
+2. **Zůstat na Free a zálohovat sami**: kopie dat podle části *Zálohy ve
+   sdíleném projektu* před začátkem pilotu, pak jednou týdně a před každou
+   změnou schématu. Kopie se pouští ručně; pravidelnou zálohu bez člověka by
+   musel pouštět stroj s Dockerem a vlastním přístupem k projektu.
 
 ### Co sdílení znamená
 
@@ -272,7 +317,9 @@ chyba by mířila na ostrou hru. Rozhoduje vlastník účtu.
    ```
 
    `supabase link` přepne checkout na sdílený projekt; `db dump` jinak cíl
-   zvolit neumí.
+   zvolit neumí. `db dump` potřebuje Docker. Na stroji bez něj poslouží kopie
+   dat podle části *Zálohy ve sdíleném projektu* (`supabase/shared/export.sql`
+   bez přepisu, tedy pro `public`); schéma `public` je v migracích.
 
 2. **Instalace schématu.** Jedna transakce: buď se nainstaluje všechno, nebo
    se nezmění nic. Když schéma `pmtracker` už existuje, skončí chybou.
@@ -284,12 +331,29 @@ chyba by mířila na ostrou hru. Rozhoduje vlastník účtu.
    Soubor je jeden příkaz (`DO` blok), protože `supabase db query` víc příkazů
    v souboru nevezme. `--project-ref` nechá tenhle checkout napojený tam, kde
    byl. V CI se takhle instaluje do lokální databáze; proti hostovanému
-   projektu jde dotaz přes Management API a zkoušený není.
+   projektu jde dotaz přes Management API a heslo k databázi nepotřebuje. Tak
+   proběhla 1. 1. 2027 instalace do vývojového projektu.
 
-3. **Vystavení v API.** V dashboardu: Project Settings → Data API → Exposed
-   schemas, přidat `pmtracker`. **Až po kroku 2.** Vystavené schéma, které
-   neexistuje, shodí API celého projektu, tedy i druhé appce (PostgREST
-   nenačte schéma; v CI to tak dopadlo).
+   Že instalace nesahá na nic cizího, hlídají testy nástroje
+   (`tools/schemabundle/committed_test.go`): čtou každý příkaz souboru
+   a povolí jen ty, které zakládají nebo nastavují objekty schématu
+   `pmtracker`. Žádný příkaz nejmenuje `public` ani cizí schéma, nic nemaže
+   a `auth.users` je jen cílem cizího klíče.
+
+3. **Vystavení v API.** V dashboardu: Integrations → Data API → Settings
+   (`https://supabase.com/dashboard/project/_/integrations/data_api/settings`,
+   stránka se zeptá na projekt) → Exposed schemas, přidat `pmtracker`, uložit.
+   **Až po kroku 2.** Vystavené schéma, které neexistuje, shodí API celého
+   projektu, tedy i druhé appce (PostgREST nenačte schéma; v CI to tak
+   dopadlo). CLI na to příkaz nemá (`supabase config push` by přepsal i ostatní
+   nastavení projektu podle `config.toml`, nepoužívej ho).
+
+   Příkazy `GRANT … TO anon` z návodu Supabase k vlastním schématům **nepouštěj**.
+   Práva nastavila instalace a role `anon` ve schématu nesmí dostat nic.
+
+   Dokud schéma vystavené není, API na něj odpovídá `PGRST106` (HTTP 406),
+   appka postavená pro schéma nenačte data a `setup-company.mjs` skončí chybou.
+   Release workflow to před buildem zkouší a napíše do souhrnu běhu.
 
 4. **Kontrola.** Dotazy v `supabase/checks/` míří na `public`; nástroj je
    přepíše na schéma:
@@ -302,6 +366,13 @@ chyba by mířila na ostrou hru. Rozhoduje vlastník účtu.
 
    Ve sdíleném projektu neplatí dva řádky: „migrace“ ukazuje historii druhé
    appky a „každý účet má profil“ počítá i její uživatele.
+
+   Kde `public` drží PMTracker (vývojový projekt), jde obě schémata porovnat
+   jedním dotazem; první řádek musí končit `rozdílů: 0`:
+
+   ```bash
+   supabase db query --linked --project-ref <ref sdíleného projektu> -o csv -f supabase/shared/compare.sql
+   ```
 
 5. **Klíče.** `.env.pilot` podle kroku 2 nahoře, s klíči sdíleného projektu
    a s řádkem `SUPABASE_SCHEMA=pmtracker`. Skript `setup-company.mjs` pak
@@ -325,17 +396,41 @@ chyba by mířila na ostrou hru. Rozhoduje vlastník účtu.
 
 ### Zálohy ve sdíleném projektu
 
+Soubory obsahují otisky hesel: patří mimo repo a na šifrovaný disk.
+
+**S Dockerem** (stejný formát a obnova jako v kroku 9, obnovu zkouší CI):
+
 ```bash
-mkdir -p run/backup
-supabase db dump --linked --data-only --use-copy --schema pmtracker \
-     -f run/backup/pmtracker-$(date +%F).sql
+supabase link --project-ref <ref sdíleného projektu>
+supabase db dump --linked --data-only --use-copy --schema pmtracker,auth \
+     -f <složka mimo repo>/pmtracker-$(date +%F).sql
 ```
 
-Soubor obsahuje profily, zakázky, přiřazení a záznamy času, **ne účty**:
-`auth` je společné a jeho obnova by přepsala i uživatele druhé appky. Když
-účty zmizí, založí je znovu `setup-company.mjs` (lidé dostanou nová hesla)
-a profily se obnoví ze zálohy podle e-mailu ručně. Obnova ve sdíleném
-projektu zkoušená není.
+`auth` přidej jen ve vývojovém projektu PMTrackeru, kde jsou všechny účty naše.
+V projektu cizí appky ber jen `pmtracker`: `auth` je tam společné a jeho obnova
+by přepsala i její uživatele. Když pak účty zmizí, založí je znovu
+`setup-company.mjs` (lidé dostanou nová hesla) a profily se obnoví ze zálohy
+podle e-mailu ručně.
+
+**Bez Dockeru:** jeden dotaz přes Management API, heslo k databázi nepotřebuje.
+Vrátí JSON se všemi tabulkami schématu a s účty, které v něm mají profil
+(účty cizí appky v něm nejsou):
+
+```bash
+mkdir -p run
+(cd tools/schemabundle && go run . rewrite -schema pmtracker < ../../supabase/shared/export.sql) > run/export-pmtracker.sql
+(umask 077; supabase db query --linked --project-ref <ref sdíleného projektu> -o json \
+     -f run/export-pmtracker.sql > <složka mimo repo>/pmtracker-$(date +%F).json)
+```
+
+CI hlídá, že export obsahuje každou tabulku schématu a že počty sedí
+s databází. Obnova z JSON nástroj nemá a zkoušená není: řádky se vracejí po
+tabulkách přes `jsonb_populate_recordset` v pořadí `companies`, účty,
+`profiles`, `projects`, `jobs`, `job_assignments`, `tasks`, `time_entries`,
+`audit_log`, bez generovaných sloupců. Je to pojistka před zásahem a kopie pro
+stroj bez Dockeru, ne náhrada `db dump`.
+
+Obnova ve sdíleném hostovaném projektu zkoušená není ani jednou cestou.
 
 ### Pozdější migrace
 
