@@ -94,9 +94,33 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          DART_DEFINES: ${{ vars.DART_DEFINES }}
         run: |
           [ -n "$SUPABASE_URL" ] || { echo "::error::Secret SUPABASE_URL is empty"; exit 1; }
           [ -n "$SUPABASE_PUBLISHABLE_KEY" ] || { echo "::error::Secret SUPABASE_PUBLISHABLE_KEY is empty"; exit 1; }
+          # The build reads one schema of that backend: SUPABASE_SCHEMA from the
+          # repo variable DART_DEFINES, else public. Ask the API for it the way
+          # the app does before anybody signs in. 200 or "permission denied"
+          # (42501) means the schema is there. PGRST106 means the API does not
+          # expose it yet: the build goes on, with a warning in the run summary.
+          SCHEMA=public
+          for kv in $DART_DEFINES; do
+            case "$kv" in SUPABASE_SCHEMA=*) SCHEMA="${kv#SUPABASE_SCHEMA=}" ;; esac
+          done
+          PROBE="${RUNNER_TEMP:-/tmp}/backend-probe.json"
+          CODE=$(curl -s -m 30 -o "$PROBE" -w '%{http_code}' \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Accept-Profile: $SCHEMA" \
+            "${SUPABASE_URL%/}/rest/v1/companies?select=id&limit=1" || true)
+          if grep -q '"PGRST106"' "$PROBE" 2>/dev/null; then
+            MSG="The backend does not expose the schema '$SCHEMA' in its API yet. This build cannot load data until it does (docs/pilot-backend.md, Sdílený projekt, krok 3)."
+            echo "::warning::$MSG"
+            echo "⚠️ $MSG" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          elif [ "$CODE" = 200 ] || grep -q '"42501"' "$PROBE" 2>/dev/null; then
+            echo "The backend answers for the schema '$SCHEMA' (HTTP $CODE)."
+          else
+            echo "::error::The backend does not answer for the schema '$SCHEMA' (HTTP $CODE). Check the secrets SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY."
+            exit 1
+          fi
 
       - name: Set version from tag
         working-directory: app

@@ -29,6 +29,15 @@ projektu, který v nich zrovna je. Přepnutí na pilotní projekt popisuje
 `docs/pilot-backend.md`, krok 8. Když je některý secret prázdný, workflow
 skončí hned v kroku „Check backend defines“.
 
+Schéma bere build z proměnné repa `DART_DEFINES` (`SUPABASE_SCHEMA=pmtracker`),
+bez ní čte `public`. Stejný krok se před buildem zeptá API na to schéma:
+
+| Odpověď API | Co krok udělá |
+|---|---|
+| 200 nebo „permission denied“ (schéma existuje a je vystavené) | pokračuje |
+| `PGRST106` (schéma není vystavené v API) | pokračuje, varování je v souhrnu běhu: build nenačte data, dokud schéma někdo nevystaví |
+| cokoli jiného (špatná adresa, neplatný klíč) | zastaví build |
+
 ## Odchylky od golden workflowů
 
 `release-ios.yml` a `release-android.yml` jsou golden z `Distribution`
@@ -38,7 +47,8 @@ je vrať; v souborech jsou označené komentářem `Deviation from golden`.
 1. Krok **Generate code (Riverpod)** za `flutter pub get`: soubory `*.g.dart`
    nejsou v gitu.
 2. Krok **Check backend defines**: prázdný `SUPABASE_URL` nebo
-   `SUPABASE_PUBLISHABLE_KEY` zastaví build.
+   `SUPABASE_PUBLISHABLE_KEY` zastaví build, stejně jako backend, který na
+   schéma z `DART_DEFINES` neodpovídá.
 3. V krocích buildu `--dart-define` pro oba klíče ze secrets.
 
 `ci.yml` zarovnaný není: má navíc generování kódu a mění ho otevřené PR.
