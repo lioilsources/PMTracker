@@ -23,7 +23,7 @@ flutter analyze --no-fatal-infos && flutter test           # gate, stejně jako 
 - `scripts/` — spouštění, build APK, `setup-company.mjs` (firma z CSV, šablony v `scripts/templates/`).
 - `docs/` — `DECISIONS.md` (architektonická rozhodnutí), `PLAN.md` (fáze POC → MVP → PM), `pilot-backend.md` (projekt Supabase pro pilot), `pilot-runbook.md` (postup pilotu), `pilot-informace-pro-zamestnance.md` (návrh pro právníka), `release.md` (buildy pro testery, odchylky od golden workflowů); `index.html`, `privacy.html`, `support.html` jdou na GitHub Pages.
 - `.github/workflows/` — CI, Backend (lokální Supabase) a release workflowy (golden z `Distribution` s odchylkami, viz `docs/release.md`).
-- `store/forms.json` — co appka sbírá, podklad pro formuláře obchodů (`distctl forms`).
+- `store/forms.json` — co appka sbírá, podklad pro formuláře obchodů (`distctl forms`); `store/beta.json` — texty pro Beta App Review a testery TestFlightu (`distctl beta review`).
 
 ## Invarianty
 - `time_entries` se zapisují jen přes RPC `start_tracking()` / `stop_tracking()`; přímé INSERT/UPDATE/DELETE blokuje RLS.

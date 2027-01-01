@@ -108,6 +108,9 @@ Poznámka pro App Review a Beta App Review (pole Notes):
 > location set, so the timer starts from anywhere. Tap "Ukončit výkaz" to
 > stop.
 
+Tohle je stručná podoba; úplná poznámka s překladem popisků je v
+`store/beta.json` (`review_notes`) a ta se posílá.
+
 ### Demo účet pro Beta App Review a App Review
 
 Externí skupina TestFlightu (lidé z pilotní firmy) projde u prvního buildu
@@ -118,33 +121,39 @@ a jednou zakázkou **bez souřadnic**. U zakázky bez místa server polohu
 neověřuje, takže kontrolor nemusí být na stavbě. Vedoucí vidí i zakázky,
 reporty a export, data pilotní firmy nevidí (jiná firma, odděluje je RLS).
 
-Založení v projektu, proti kterému build jde:
+Založení v projektu a ve schématu, proti kterému build jde (`SUPABASE_SCHEMA`
+vynech, když build čte `public`):
 
 ```sh
-node --env-file=.env scripts/setup-company.mjs --company "PMTracker Demo" \
-  --people scripts/templates/review-people.csv \
+SUPABASE_SCHEMA=pmtracker node --env-file=.env scripts/setup-company.mjs \
+  --company "PMTracker Demo" --people scripts/templates/review-people.csv \
   --jobs scripts/templates/review-jobs.csv --out run/review-ucet.csv
 ```
 
 Skript vypíše dvě upozornění (zakázka nemá místo, firma nemá správce). Obě jsou
 u demo účtu záměr. Heslo zapíše do `run/review-ucet.csv`; ten soubor do repa
-nepatří.
+nepatří. S `--dry-run` jen ukáže, co by založil. Schéma musí být vystavené
+v API (`docs/pilot-backend.md`, Sdílený projekt, krok 3), jinak skript skončí
+chybou `PGRST106` a nezaloží nic.
 
-Co kam patří v App Store Connect:
+Texty pro kontrolu jsou v `store/beta.json`: poznámka pro kontrolora (Review
+Notes, anglicky, bez přihlašovacích údajů), popis pro testery a co testovat
+(anglicky a česky), skupina `Pilot`. Do App Store Connect je posílá `distctl`
+z repa Distribution:
 
-| Pole | Hodnota |
-|---|---|
-| TestFlight → Test Information → Sign-in required | ano |
-| User name | e-mail z `scripts/templates/review-people.csv` |
-| Password | z `run/review-ucet.csv` |
-| Beta App Description | „Time tracking for companies whose staff work on job sites.“ |
-| Feedback Email, kontakt | `business@olin.now` |
-| Review Notes | anglická poznámka výše |
-| What to Test | „Přihlaste se, zvolte Zahájit výkaz, vyberte zakázku, na konci Ukončit výkaz.“ |
+```sh
+bin/distctl beta review pmtracker --path <checkout PMTrackeru>           # jen čte a vypíše, co chybí
+bin/distctl beta review pmtracker --path <checkout PMTrackeru> --apply   # odešle, pouští vlastník
+```
+
+S `--apply` se zeptá na přihlašovací jméno a heslo demo účtu (obojí je
+v `run/review-ucet.csv`, heslo se při psaní nezobrazí), ukáže souhrn a odešle
+až po odpovědi `ano`. Kontakt pro kontrolu bere z privátních poznámek vlastníka,
+e-mail je vždy `business@olin.now`.
 
 Stejné údaje patří později do App Review Information u vydání do obchodu.
 Když heslo přestane platit: `--reset-password` s e-mailem demo účtu a nové
-heslo přepsat v App Store Connect.
+heslo poslat znovu přes `distctl beta review … --apply`.
 
 Před odesláním do kontroly ověř, že se demo účtem dá na buildu přihlásit
 a zahájit i ukončit výkaz. Na skutečném zařízení zatím neověřeno.
